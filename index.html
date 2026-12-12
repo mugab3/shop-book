@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Shop book</title>
-<meta name="claude:search" content="A phone-sized sales and stock book for a small shop. You tap items to sell, take payment in US dollars, ZiG, EcoCash, InnBucks or on credit, keep track of stock including damaged or lost items, check payment messages against sales, track who owes money or left change, record shop costs, back up data, see daily, weekly and monthly reports, and set up a new shop in a few steps with ready-made item lists. Bold white screens with blue, red, amber and green markers, like a simple point of sale or till app.">
+<meta name="claude:search" content="A phone-sized sales and stock book for a small shop. You tap items to sell, take payment in US dollars, ZiG, EcoCash, InnBucks or on credit, keep track of stock including damaged or lost items, check payment messages against sales, track who owes money or left change, record shop costs, back up data, see daily, weekly and monthly reports, and set up a new shop in a few steps with ready-made item lists, with a free trial and unlock codes. Bold white screens with blue, red, amber and green markers, like a simple point of sale or till app.">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0a5cff">
 <link rel="icon" href="icon-192.png">
@@ -49,6 +49,9 @@ h3{font-size:18px;margin:18px 0 8px}
 .big div{background:var(--card);border-radius:14px;padding:12px}
 .big b{display:block;font-size:26px;font-weight:800;line-height:1.1}
 .big .hl{background:var(--blue);color:#fff}.big .hl .mut{color:#dfe8ff}
+#lic{display:block;width:100%;border-radius:0;text-align:left;padding:10px 16px;font-size:15px;position:sticky;top:64px;z-index:4}
+#lic[hidden]{display:none}#lic.soon{background:var(--amb);color:#111}#lic.grace,#lic.locked{background:var(--red);color:#fff}
+.code{font-size:30px;font-weight:800;letter-spacing:2px;text-align:center;background:var(--card);border-radius:12px;padding:12px;margin:8px 0}
 .bar{position:fixed;left:0;right:0;bottom:64px;z-index:6;padding:8px 16px;background:var(--bg);border-top:1px solid var(--line)}
 .bar button{width:100%;max-width:688px;display:flex;margin:0 auto;justify-content:space-between;align-items:center;font-size:17px;min-height:52px}
 nav{position:fixed;left:0;right:0;bottom:0;z-index:7;height:64px;display:grid;grid-template-columns:repeat(5,1fr);background:var(--bg);border-top:2px solid var(--line)}
@@ -77,6 +80,7 @@ pre{white-space:pre-wrap;background:var(--card);border-radius:12px;padding:12px;
 </head>
 <body>
 <header><h1 id="shop">Shop book</h1><button id="rateBtn" data-a="rate">Rate</button></header>
+<button id="lic" data-a="lic" hidden></button>
 <main id="v"><p>Loading your shop…</p></main>
 <div class="bar" id="bar" hidden></div>
 <nav id="nav">
@@ -114,10 +118,28 @@ function seed(){
 let S=null;
 try{S=JSON.parse(localStorage.getItem(K))}catch(e){}
 if(!S||!S.products)S=seed();
+/* ---------- free trial and unlock codes ---------- */
+const SELLER={name:'Jerry',phone:''}; // put Jerry's EcoCash / WhatsApp number here
+const KEY='sb-zw-7f3k9q-2026';
+const DAY=864e5,TRIAL=30;
+const AL='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const MON={'1':1,'3':3,'6':6,'Y':12};
+function fnv(t){let x=0x811c9dc5;for(let i=0;i<t.length;i++){x^=t.charCodeAt(i);x=Math.imul(x,16777619)>>>0}return x}
+function unlockFor(pc,m){let a=fnv(KEY+'|'+pc+'|'+m),b=fnv(m+'|'+pc+'|'+KEY+a),o='';for(let i=0;i<6;i++){const v=i<3?a:b;o+=AL[(v>>>(i%3*9))%AL.length]}return m+'-'+o}
+const payCode=()=>S.code+'-'+(S.unlocks||0);
+function lic(){
+  const end=Math.max((S.trialStart||Date.now())+TRIAL*DAY,S.paidUntil||0);
+  const d=Math.ceil((end-Date.now())/DAY);
+  const st=d>7?'ok':d>0?'soon':d>-7?'grace':'locked';
+  return{end,d,st,paid:(S.paidUntil||0)>=end&&S.unlocks>0};
+}
 function fix(){
   for(const k of ['sales','moves','sms','people','exp','products'])if(!Array.isArray(S[k]))S[k]=[];
   for(const s of S.sales)if(!s.pays)s.pays=[{m:s.m,cur:s.cur,amt:s.paid,ok:!!s.checked||!mobile(s.m)}];
   if(S.setup==null&&!S.sample)S.setup=true;
+  if(!S.code){let c='';for(let i=0;i<6;i++)c+=AL[Math.floor(Math.random()*AL.length)];S.code=c}
+  if(S.setup&&!S.trialStart)S.trialStart=Date.now();
+  S.unlocks=S.unlocks||0;S.paidUntil=S.paidUntil||0;
   S.v=2;
 }
 fix();
@@ -312,6 +334,9 @@ function render(){
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.i===tab));
   $('#nav').hidden=tab==='setup';
   drawBar();
+  const L=lic(),b=$('#lic');
+  if(tab==='setup'||L.st==='ok'){b.hidden=true}else{b.hidden=false;b.className=L.st;
+    b.textContent=L.st==='soon'?`${L.paid?'Paid time':'Free trial'}: ${L.d} day${L.d>1?'s':''} left. Tap to pay ›`:L.st==='grace'?`Your time is up. Selling stops in ${L.d+7} day${L.d+7>1?'s':''}. Tap to pay ›`:'Selling is paused until you pay. Your records are safe. Tap to pay ›'}
 }
 
 /* ---------- checkout ---------- */
@@ -517,7 +542,7 @@ const A={
     <label for="oa">Price (US$)</label><input id="oa" inputmode="decimal"><p class="mut" id="oz"></p><p class="low" id="err"></p>
     <div class="btns"><button data-a="close">Back</button><button class="pri" data-a="otherAdd">Add to sale</button></div>`),
   otherAdd:()=>{const a=r2(num($('#oa').value));if(a<=0)return msg('Type the price.');const id='x'+uid();X[id]={id,name:$('#on').value.trim()||'Other',price:a,cost:0,qty:0};cart[id]=1;close();render()},
-  checkout:()=>checkout(),
+  checkout:()=>{if(lic().st==='locked')return A.lic();checkout()},
   plus:i=>{cart[i]++;checkout()},
   minus:i=>{if(--cart[i]<=0)delete cart[i];render();Object.keys(cart).length?checkout():close()},
   pm:i=>{pay.m=i;pay.split=false;checkout()},
@@ -563,23 +588,41 @@ const A={
   suBack:()=>{su.step--;render();scrollTo(0,0)},
   suDel:k=>{su.items.splice(+k,1);render()},
   suAdd:()=>{const {out,bad}=parseBulk($('#bk').value);su.items.push(...out);render();if(bad.length)msg('Could not read: '+bad.join(' | ')+'. Use: name, price, how many')},
-  suDemo:()=>{S.setup=true;save();tab='sell';render()},
+  suDemo:()=>{S.setup=true;S.trialStart=S.trialStart||Date.now();save();tab='sell';render()},
   suDone:()=>{const {out}=parseBulk(($('#bk')||{}).value||'');su.items.push(...out);const now=Date.now();
     S.products=su.items.map(([name,price,cost,svc,qty])=>({id:uid(),name,price:r2(num(price)),cost:r2(num(cost)),qty:svc?0:Math.round(num(qty)),low:svc?0:3,svc:!!svc}));
     S.moves=S.products.filter(p=>p.qty).map(p=>({t:now,id:p.id,d:p.qty,why:'start'}));
-    Object.assign(S,{sales:[],sms:[],people:[],exp:[],sample:false,setup:true});cart={};X={};save();tab='sell';render();scrollTo(0,0);
+    Object.assign(S,{sales:[],sms:[],people:[],exp:[],sample:false,setup:true});S.trialStart=S.trialStart||now;cart={};X={};save();tab='sell';render();scrollTo(0,0);
     sheet(`<h2>You're ready</h2><p>${esc(S.shop)} is set up with ${S.products.length} item${S.products.length===1?'':'s'}.</p><p>Tap items to sell, then tap <b>Pay</b>. Check EcoCash and InnBucks messages on <b>Payments</b>, and see your money on <b>Today</b>.</p><p class="mut">Tip: send yourself a backup now and then from Today, then Shop settings.</p><div class="btns"><button class="pri" data-a="close">Start selling</button></div>`)},
   bulk:()=>sheet(`<h2>Add many items</h2>${bulkForm()}<div class="btns"><button data-a="close">Back</button><button class="pri" data-a="bulkSave">Add items</button></div>`),
   bulkSave:()=>{const {out,bad}=parseBulk($('#bk').value);if(!out.length)return msg('Nothing to add. Use: name, price, how many');const now=Date.now();
     for(const [name,price,cost,,qty] of out){const p={id:uid(),name,price,cost,qty,low:3};S.products.push(p);if(qty)S.moves.push({t:now,id:p.id,d:qty,why:'start'})}
     save();close();render();if(bad.length)sheet(`<h2>Added ${out.length}</h2><p>These lines could not be read:</p><pre>${esc(bad.join('\n'))}</pre><div class="btns"><button class="pri" data-a="close">OK</button></div>`)},
   resetup:()=>{su={step:1,pack:null,items:[]};tab='setup';close();render();scrollTo(0,0)},
+  lic:()=>{const L=lic(),ph=SELLER.phone,until=new Date(L.end).toLocaleDateString([], {day:'numeric',month:'long',year:'numeric'});
+    const wa=`Hi ${SELLER.name}, I have paid for Shop book. Shop: ${S.shop}. Payment code: ${payCode()}`;
+    sheet(`<h2>${L.st==='ok'||L.st==='soon'?(L.paid?'Your plan':'Free trial'):'Time to pay'}</h2>
+    <p>${L.d>0?`${L.paid?'Paid':'Free'} until <b>${until}</b> (${L.d} day${L.d>1?'s':''} left).`:`Your time ended on <b>${until}</b>.`} ${L.st==='locked'?'You can still see all your records, but new sales are paused.':''}</p>
+    <h3>How to pay</h3>
+    <ol style="padding-left:20px;margin:0">
+      <li>Send <b>$5 a month</b> on EcoCash${ph?` to <b>${esc(ph)}</b> (${esc(SELLER.name)})`:` to ${esc(SELLER.name)}`}. Pay for 12 months and get 2 free ($50).</li>
+      <li>Send ${esc(SELLER.name)} your payment code on WhatsApp:<div class="code">${payCode()}</div></li>
+      <li>Type the unlock code you get back:</li></ol>
+    <input id="uc" placeholder="e.g. 1-ABC234" autocapitalize="characters" style="text-transform:uppercase"><p class="low" id="err"></p>
+    <div class="btns"><button class="pri" data-a="unlock">Unlock</button></div>
+    ${ph?`<div class="btns"><a class="wa" href="https://wa.me/${intl(ph)}?text=${encodeURIComponent(wa)}" target="_blank" rel="noopener">Send payment code on WhatsApp</a></div>`:''}
+    <div class="btns"><button data-a="close">Close</button></div>`)},
+  unlock:()=>{const v=($('#uc').value||'').toUpperCase().replace(/[^A-Z0-9]/g,'');const m=v[0];
+    if(!MON[m]||v.length!==7||unlockFor(payCode(),m).replace('-','')!==v)return msg('That code does not work. Check it and try again.');
+    const L=lic();S.paidUntil=Math.max(Date.now(),L.end)+MON[m]*30*DAY;S.unlocks++;save();render();
+    sheet(`<p><span class="tag t-ok">Unlocked</span></p><h2>Thank you!</h2><p>Paid until <b>${new Date(S.paidUntil).toLocaleDateString([], {day:'numeric',month:'long',year:'numeric'})}</b>.</p><div class="btns"><button class="pri" data-a="close">Carry on</button></div>`)},
   rate:()=>sheet(`<h2>Today's exchange rate</h2><p>How many ZiG for 1 US dollar? Prices in ZiG update straight away. Past sales keep the rate they were sold at.</p>
     <label for="rt">ZiG for 1 US$</label><input id="rt" inputmode="decimal" value="${S.rate}" autofocus><p class="low" id="err"></p>
     <div class="btns"><button data-a="close">Back</button><button class="pri" data-a="saveRate">Save rate</button></div>`),
   saveRate:()=>{const r=num($('#rt').value);if(r<=0)return msg('Please type a number, like 26.5');S.rate=r2(r);save();close();render()},
   settings:()=>sheet(`<h2>Shop settings</h2><label for="sn">Shop name (shows on receipts)</label><input id="sn" value="${esc(S.shop)}"><label for="sph">Shop phone (goes on receipts)</label><input id="sph" inputmode="tel" value="${esc(S.phone||'')}">
     <div class="btns"><button data-a="close">Back</button><button class="pri" data-a="saveSet">Save</button></div>
+    <h3>Your plan</h3><div class="btns" style="margin-top:0"><button data-a="lic">See plan and pay</button></div>
     <h3>Backup</h3><p class="mut">Everything is kept on this phone only. Tap Copy backup, then paste it into a WhatsApp message to yourself. To bring it back, paste it below.</p>
     <div class="btns"><button data-a="backup">Copy backup</button><a class="wa" href="https://wa.me/?text=${encodeURIComponent('Shop book backup '+new Date().toLocaleDateString()+'\n'+JSON.stringify(S))}" target="_blank" rel="noopener">Send backup on WhatsApp</a></div>
     <label for="rb">Restore from a backup</label><textarea id="rb" rows="3" placeholder="Paste a backup here"></textarea><p class="low" id="err"></p>
