@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Shop book</title>
-<meta name="claude:search" content="A phone-sized sales and stock book for a small shop. You tap items to sell, take payment in US dollars, ZiG, EcoCash, InnBucks or on credit, keep track of stock including damaged or lost items, check payment messages against sales, track who owes money or left change, record shop costs, back up data, and see daily, weekly and monthly reports. Bold white screens with blue, red, amber and green markers, like a simple point of sale or till app.">
+<meta name="claude:search" content="A phone-sized sales and stock book for a small shop. You tap items to sell, take payment in US dollars, ZiG, EcoCash, InnBucks or on credit, keep track of stock including damaged or lost items, check payment messages against sales, track who owes money or left change, record shop costs, back up data, see daily, weekly and monthly reports, and set up a new shop in a few steps with ready-made item lists. Bold white screens with blue, red, amber and green markers, like a simple point of sale or till app.">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0a5cff">
 <link rel="icon" href="icon-192.png">
@@ -52,6 +52,7 @@ h3{font-size:18px;margin:18px 0 8px}
 .bar{position:fixed;left:0;right:0;bottom:64px;z-index:6;padding:8px 16px;background:var(--bg);border-top:1px solid var(--line)}
 .bar button{width:100%;max-width:688px;display:flex;margin:0 auto;justify-content:space-between;align-items:center;font-size:17px;min-height:52px}
 nav{position:fixed;left:0;right:0;bottom:0;z-index:7;height:64px;display:grid;grid-template-columns:repeat(5,1fr);background:var(--bg);border-top:2px solid var(--line)}
+nav[hidden]{display:none}
 nav button{background:none;border-radius:0;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--mut);padding:0}
 nav button svg{width:24px;height:24px}
 nav button.on{color:var(--blue)}
@@ -116,6 +117,7 @@ if(!S||!S.products)S=seed();
 function fix(){
   for(const k of ['sales','moves','sms','people','exp','products'])if(!Array.isArray(S[k]))S[k]=[];
   for(const s of S.sales)if(!s.pays)s.pays=[{m:s.m,cur:s.cur,amt:s.paid,ok:!!s.checked||!mobile(s.m)}];
+  if(S.setup==null&&!S.sample)S.setup=true;
   S.v=2;
 }
 fix();
@@ -128,10 +130,12 @@ const inCur=(n,c)=>c==='ZiG'?zg(n):usd(n);
 const toUSD=(n,c,rate)=>c==='ZiG'?n/(rate||S.rate):n;
 const bal=p=>r2(p.log.reduce((a,e)=>a+e.amt,0));
 const prod=id=>S.products.find(p=>p.id===id)||X[id];
+const isLow=p=>!p.svc&&p.qty<=p.low;
+const left=p=>p.svc?'Service':p.qty+' left';
 const live=()=>S.sales.filter(s=>!s.void);
 const howPaid=s=>s.pays.length>1?'Split: '+s.pays.map(p=>M[p.m]).join(' + '):M[s.pays[0].m];
 
-let tab='sell',cart={},X={},q='',period=1;
+let tab=S.setup?'sell':'setup',cart={},X={},q='',period=1;
 const losses=days=>S.moves.filter(m=>m.d<0&&(m.why==='loss'||m.why==='count')&&inPeriod(m.t,days));
 const lossVal=L=>r2(L.reduce((a,m)=>a+(-m.d)*(m.c!=null?m.c:((prod(m.id)||{}).cost||0)),0));
 function inPeriod(t,days){if(days===1)return sameDay(t);const d=new Date();d.setHours(0,0,0,0);return t>=d.getTime()-(days-1)*864e5}
@@ -150,7 +154,7 @@ function vSell(){
   <div class="grid">${list.map(p=>`<button class="prod ${cart[p.id]?'on':''}" data-a="add" data-i="${p.id}">
     ${cart[p.id]?`<span class="badge">${cart[p.id]}</span>`:''}
     <b>${esc(p.name)}</b><span class="p">${usd(p.price)}</span><span class="mut">${zig(p.price)}</span>
-    <span class="mut ${p.qty<=p.low?'low':''}">${p.qty} left</span></button>`).join('')||'<p class="mut">No items found. Add items on the Stock screen.</p>'}</div>`;
+    <span class="mut ${isLow(p)?'low':''}">${left(p)}</span></button>`).join('')||'<p class="mut">No items found. Add items on the Stock screen.</p>'}</div>`;
 }
 function cartTotal(){let n=0,t=0;for(const id in cart){const p=prod(id);if(p){n+=cart[id];t+=p.price*cart[id]}}return{n,t:r2(t)}}
 function drawBar(){
@@ -161,19 +165,19 @@ function drawBar(){
 
 /* ---------- Stock ---------- */
 function vStock(){
-  const low=S.products.filter(p=>p.qty<=p.low);
-  const val=S.products.reduce((a,p)=>a+p.cost*Math.max(p.qty,0),0);
+  const low=S.products.filter(isLow);
+  const val=S.products.reduce((a,p)=>a+(p.svc?0:p.cost*Math.max(p.qty,0)),0);
   const lw=losses(7);
   return `<h2>Stock</h2>
   <div class="big"><div><span class="mut">Items running low</span><b class="${low.length?'low':''}">${low.length}</b></div><div><span class="mut">Stock value (what you paid)</span><b>${usd(val)}</b></div>
   <div><span class="mut">Damaged or lost, last 7 days</span><b class="${lw.length?'low':''}">${usd(lossVal(lw))}</b><span class="mut">${lw.length} time${lw.length===1?'':'s'}</span></div>
   <div><span class="mut">Damaged or lost, last 30 days</span><b>${usd(lossVal(losses(30)))}</b></div></div>
-  <button class="pri" data-a="editP" style="width:100%">+ Add a new item</button>
+  <div class="btns" style="margin-top:0"><button class="pri" data-a="editP">+ Add an item</button><button data-a="bulk">+ Add many at once</button></div>
   ${low.length?`<a class="wa" style="margin-top:10px" href="https://wa.me/?text=${encodeURIComponent(restockText(low))}" target="_blank" rel="noopener">Send restock list on WhatsApp (${low.length} item${low.length>1?'s':''})</a>`:''}
   <p class="mut">Tap an item to add new stock, count it, or record damaged or lost stock.</p>
   ${S.products.map(p=>`<div class="row" data-a="editP" data-i="${p.id}" role="button" tabindex="0">
     <div><b>${esc(p.name)}</b><br><span class="mut">Sells at ${usd(p.price)} · bought at ${usd(p.cost)}</span></div>
-    <div class="amt ${p.qty<=p.low?'low':''}">${p.qty} left${p.qty<=p.low?'<br><span class="tag t-bad">Low</span>':''}</div></div>`).join('')}
+    <div class="amt ${isLow(p)?'low':''}">${left(p)}${isLow(p)?'<br><span class="tag t-bad">Low</span>':''}</div></div>`).join('')}
   <h3>Recent damaged or lost stock</h3>
   ${losses(30).slice(-10).reverse().map(m=>`<div class="row"><div><b>${-m.d} ${esc(m.name||(prod(m.id)||{}).name||'item')}</b><br><span class="mut">${esc(m.why==='count'?'Missing when counted':m.reason)} · ${dt(m.t)}</span></div><div class="amt low">−${usd(-m.d*(m.c!=null?m.c:((prod(m.id)||{}).cost||0)))}</div></div>`).join('')||'<p class="mut">Nothing recorded in the last 30 days.</p>'}`;
 }
@@ -265,12 +269,48 @@ function summaryText(R){
   return t;
 }
 
-const V={sell:vSell,stock:vStock,pay:vPay,owed:vOwed,today:vToday};
+/* ---------- new shop setup ---------- */
+const PACKS={
+ tuck:['Tuck shop / grocery',[['Bread loaf',1,.8],['Sugar 2kg',2.5,2],['Cooking oil 2L',4,3.2],['Mealie meal 10kg',7,5.8],['Rice 2kg',2.8,2.2],['Salt 1kg',.5,.35],['Eggs (tray of 30)',5,4.2],['Milk 500ml',.8,.6],['Tea leaves 100g',1,.75],['Soft drink 500ml',.8,.6],['Soap bar',.5,.35],['Washing powder 1kg',2,1.6],['Matches (10 boxes)',.5,.3],['Candle',.2,.12]]],
+ hardware:['Hardware',[['Cement 50kg',11,9.5],['Nails 1kg',2,1.5],['Screws (box)',2.5,1.8],['Wire 1kg',3,2.3],['PVC pipe 6m',6,4.5],['Paint 5L',15,12],['Paintbrush',2,1.3],['Padlock',4,2.8],['Light bulb',1.5,1],['Electrical tape',.5,.3],['Tile adhesive 20kg',9,7.2],['Sandpaper sheet',.3,.18]]],
+ salon:['Salon / barber',[['Haircut',2,0,1],['Shave',1,0,1],['Braiding',15,0,1],['Wash and set',5,0,1],['Relaxer',8,0,1],['Nails',5,0,1],['Hair extensions (pack)',4,2.8],['Hair food',2,1.4],['Shampoo',3,2.1]]],
+ clothes:['Clothing and shoes',[['T-shirt',5,3],['Jeans',12,8],['Dress',10,6.5],['Shoes',15,10],['Socks',1,.6],['Underwear',2,1.2],['Jacket',20,14]]],
+ empty:['Something else',[]]
+};
+let su={step:1,pack:null,items:[]};
+function vSetup(){
+  if(su.step===1)return `<h2>Set up your shop</h2><p>This takes about 2 minutes. You can change everything later.</p>
+    <label for="u1">Shop name (goes on receipts)</label><input id="u1" value="${esc(S.sample?'':S.shop)}" placeholder="e.g. Mai Rudo's Tuck Shop">
+    <label for="u2">Shop phone number (optional, goes on receipts)</label><input id="u2" inputmode="tel" value="${esc(S.phone||'')}" placeholder="0772 123 456">
+    <label for="u3">Today's rate: how many ZiG for 1 US$?</label><input id="u3" inputmode="decimal" value="${S.rate}">
+    <p class="low" id="err"></p>
+    <div class="btns"><button class="pri" data-a="su1">Next</button></div>
+    ${S.sample?'<p class="mut" style="margin-top:18px">Just looking? <button data-a="suDemo" style="min-height:36px">Try the demo shop first</button></p>':''}`;
+  if(su.step===2)return `<h2>What do you sell?</h2><p>Pick the closest one. We'll fill in common items to save typing, and you fix the prices.</p>
+    <div class="grid">${Object.entries(PACKS).map(([k,[n,l]])=>`<button class="prod" data-a="su2" data-i="${k}"><b>${esc(n)}</b><span class="mut">${l.length?l.length+' starter items':'Start with no items'}</span></button>`).join('')}</div>
+    <div class="btns"><button data-a="suBack">Back</button></div>`;
+  return `<h2>Check your items</h2><p>Change the prices to yours and type how many you have. Tap ✕ to remove one you don't sell.</p>
+    ${su.items.map((it,k)=>`<div class="row" style="flex-wrap:wrap"><div style="flex:1 1 100%;display:flex;align-items:center;gap:8px"><b style="flex:1">${esc(it[0])}</b>${it[3]?'<span class="tag t-blue">Service</span>':''}<button data-a="suDel" data-i="${k}" aria-label="Remove ${esc(it[0])}" style="min-height:36px">✕</button></div>
+      <div class="two" style="flex:1 1 100%"><div><label for="ip${k}" class="mut" style="margin:2px 0">Price US$</label><input id="ip${k}" class="su" data-k="${k}" data-f="1" inputmode="decimal" value="${it[1]}"></div>
+      <div>${it[3]?'':`<label for="iq${k}" class="mut" style="margin:2px 0">How many you have</label><input id="iq${k}" class="su" data-k="${k}" data-f="4" inputmode="numeric" value="${it[4]??''}">`}</div></div></div>`).join('')||'<p class="mut">No items yet.</p>'}
+    <h3>Add more items</h3>
+    ${bulkForm()}
+    <div class="btns"><button data-a="suAdd">Add these to the list</button></div>
+    <p class="mut">Buying prices are filled in as a guess. You can fix them later in Stock to see your real profit.</p>
+    ${S.sales.length?'<div class="note">Finishing clears the practice sales and items on this phone so your shop starts clean.</div>':''}
+    <div class="btns"><button data-a="suBack">Back</button><button class="pri" data-a="suDone">Start selling</button></div>`;
+}
+function bulkForm(){return `<label for="bk">Type one item per line: name, price, how many</label><textarea id="bk" rows="4" placeholder="Bread, 1.00, 20&#10;Sugar 2kg, 2.50, 12&#10;Soap, 0.50, 30"></textarea><p class="low" id="err"></p>`}
+function parseBulk(t){const out=[],bad=[];for(const line of t.split(/\n/)){const l=line.trim();if(!l)continue;const parts=l.split(/[,;\t]/).map(x=>x.trim());
+  const name=parts[0],price=r2(num((parts[1]||'').replace(/[$]|usd/ig,''))),qty=Math.round(num(parts[2]));if(!name||!price){bad.push(l);continue}out.push([name,price,r2(price*.8),0,qty])}return{out,bad}}
+
+const V={setup:vSetup,sell:vSell,stock:vStock,pay:vPay,owed:vOwed,today:vToday};
 function render(){
   $('#shop').textContent=S.shop;
   $('#rateBtn').textContent='1 US$ = '+S.rate+' ZiG';
   $('#v').innerHTML=V[tab]();
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.i===tab));
+  $('#nav').hidden=tab==='setup';
   drawBar();
 }
 
@@ -346,11 +386,11 @@ function finish(){
     if(creditAmt)p.log.push({t:now,amt:creditAmt,note:'Goods on credit',sid});
     if(keep)p.log.push({t:now,amt:-r2(toUSD(keep.amt,keep.cur)),note:'Left change at the shop ('+inCur(keep.amt,keep.cur)+')',sid});}
   const s={id:sid,t:now,items:ids.map(id=>{const p=prod(id);return{id,name:p.name,q:cart[id],p:p.price,c:p.cost||0}}),total:t,rate:S.rate,pays,who,keep};
-  for(const i of s.items){const p=S.products.find(x=>x.id===i.id);if(p){p.qty-=i.q;S.moves.push({t:now,id:i.id,d:-i.q,why:'sale',sid})}}
+  for(const i of s.items){const p=S.products.find(x=>x.id===i.id);if(p&&!p.svc){p.qty-=i.q;S.moves.push({t:now,id:i.id,d:-i.q,why:'sale',sid})}}
   S.sales.push(s);cart={};X={};pay.split=false;save();render();receipt(s.id);
 }
 function receiptText(s){
-  let t=`${S.shop}\n${dt(s.t)}\n\n`;
+  let t=`${S.shop}${S.phone?'\nTel '+S.phone:''}\n${dt(s.t)}\n\n`;
   for(const i of s.items)t+=`${i.q} x ${i.name}  ${usd(i.p*i.q)}\n`;
   t+=`\nTotal: ${usd(s.total)} (${zg(s.total*s.rate)})\nPaid: ${s.pays.map(p=>M[p.m]+' '+inCur(p.amt,p.cur)).join(' + ')}\n`;
   if(s.keep)t+=`Change kept for you at the shop: ${inCur(s.keep.amt,s.keep.cur)}\n`;
@@ -382,11 +422,12 @@ function editP(id){
   <label for="pn">Name</label><input id="pn" value="${esc(p.name)}" ${id?'':'autofocus'}>
   <div class="two"><div><label for="pp">Selling price (US$)</label><input id="pp" inputmode="decimal" value="${p.price}"></div>
   <div><label for="pc">Buying price (US$)</label><input id="pc" inputmode="decimal" value="${p.cost}"></div></div>
+  <label class="chk"><input type="checkbox" id="psv" ${p.svc?'checked':''}> This is a service, like a haircut (no stock to count)</label>
   ${id?'':'<label for="pq">How many you have now</label><input id="pq" inputmode="numeric" value="">'}
   <label for="pl">Warn me when it gets down to</label><input id="pl" inputmode="numeric" value="${p.low}">
   <p class="low" id="err"></p>
   <div class="btns"><button data-a="close">Back</button>${id?'':'<button data-a="saveP" data-i="+">Save, add another</button>'}<button class="pri" data-a="saveP" data-i="${id||''}">Save</button></div>
-  ${id?`<h3>${p.qty} in stock</h3>
+  ${id&&!p.svc?`<h3>${p.qty} in stock</h3>
   <label for="rcv">New stock arrived (how many?)</label><div class="btns" style="margin:0"><input id="rcv" inputmode="numeric"><button data-a="recv" data-i="${id}">Add</button></div>
   <label for="cnt">I counted the shelf (how many are there?)</label><div class="btns" style="margin:0"><input id="cnt" inputmode="numeric"><button data-a="count" data-i="${id}">Update</button></div>
   <h3>Damaged or lost</h3>
@@ -394,12 +435,12 @@ function editP(id){
   <label>Why?</label><div class="pill">${RS.map((r,k)=>`<button data-a="lr" data-i="${k}" class="${k===0?'on':''}">${r}</button>`).join('')}</div>
   <div class="btns" style="margin-top:8px"><button class="bad" data-a="loss" data-i="${id}">Take out of stock</button></div>
   <p class="mut" id="cmsg"></p>
-  <div class="btns"><button class="bad" data-a="delP" data-i="${id}">Remove this item</button></div>`:''}`);
+  `:''}${id?`<div class="btns"><button class="bad" data-a="delP" data-i="${id}">Remove this item</button></div>`:''}`);
 }
 function saveP(id){
   const again=id==='+';if(again)id='';
   const name=$('#pn').value.trim();if(!name)return msg('Please type a name.');
-  const d={name,price:r2(num($('#pp').value)),cost:r2(num($('#pc').value)),low:Math.max(0,Math.round(num($('#pl').value)))};
+  const d={name,price:r2(num($('#pp').value)),cost:r2(num($('#pc').value)),low:Math.max(0,Math.round(num($('#pl').value))),svc:$('#psv').checked};
   if(!d.price)return msg('Please type the selling price.');
   if(id)Object.assign(prod(id),d);
   else{const n={id:uid(),...d,qty:Math.round(num($('#pq').value))};S.products.push(n);if(n.qty)S.moves.push({t:Date.now(),id:n.id,d:n.qty,why:'start'})}
@@ -517,23 +558,40 @@ const A={
     const note=EX[on?+on.dataset.i:0]+($('#en').value.trim()?': '+$('#en').value.trim():'');
     S.exp.push({id:uid(),t:Date.now(),amt:r2(toUSD(a,cur)),cur,orig:a,note});save();close();render()},
   delExp:i=>{S.exp=S.exp.filter(e=>e.id!==i);save();render()},
+  su1:()=>{const r=num($('#u3').value);if(r<=0)return msg('Please type today\'s rate, like 26.5');S.shop=$('#u1').value.trim()||'My shop';S.phone=$('#u2').value.trim();S.rate=r2(r);save();su.step=2;render();scrollTo(0,0)},
+  su2:k=>{su.pack=k;su.items=PACKS[k][1].map(i=>[i[0],i[1],i[2],i[3]||0,'']);su.step=3;render();scrollTo(0,0)},
+  suBack:()=>{su.step--;render();scrollTo(0,0)},
+  suDel:k=>{su.items.splice(+k,1);render()},
+  suAdd:()=>{const {out,bad}=parseBulk($('#bk').value);su.items.push(...out);render();if(bad.length)msg('Could not read: '+bad.join(' | ')+'. Use: name, price, how many')},
+  suDemo:()=>{S.setup=true;save();tab='sell';render()},
+  suDone:()=>{const {out}=parseBulk(($('#bk')||{}).value||'');su.items.push(...out);const now=Date.now();
+    S.products=su.items.map(([name,price,cost,svc,qty])=>({id:uid(),name,price:r2(num(price)),cost:r2(num(cost)),qty:svc?0:Math.round(num(qty)),low:svc?0:3,svc:!!svc}));
+    S.moves=S.products.filter(p=>p.qty).map(p=>({t:now,id:p.id,d:p.qty,why:'start'}));
+    Object.assign(S,{sales:[],sms:[],people:[],exp:[],sample:false,setup:true});cart={};X={};save();tab='sell';render();scrollTo(0,0);
+    sheet(`<h2>You're ready</h2><p>${esc(S.shop)} is set up with ${S.products.length} item${S.products.length===1?'':'s'}.</p><p>Tap items to sell, then tap <b>Pay</b>. Check EcoCash and InnBucks messages on <b>Payments</b>, and see your money on <b>Today</b>.</p><p class="mut">Tip: send yourself a backup now and then from Today, then Shop settings.</p><div class="btns"><button class="pri" data-a="close">Start selling</button></div>`)},
+  bulk:()=>sheet(`<h2>Add many items</h2>${bulkForm()}<div class="btns"><button data-a="close">Back</button><button class="pri" data-a="bulkSave">Add items</button></div>`),
+  bulkSave:()=>{const {out,bad}=parseBulk($('#bk').value);if(!out.length)return msg('Nothing to add. Use: name, price, how many');const now=Date.now();
+    for(const [name,price,cost,,qty] of out){const p={id:uid(),name,price,cost,qty,low:3};S.products.push(p);if(qty)S.moves.push({t:now,id:p.id,d:qty,why:'start'})}
+    save();close();render();if(bad.length)sheet(`<h2>Added ${out.length}</h2><p>These lines could not be read:</p><pre>${esc(bad.join('\n'))}</pre><div class="btns"><button class="pri" data-a="close">OK</button></div>`)},
+  resetup:()=>{su={step:1,pack:null,items:[]};tab='setup';close();render();scrollTo(0,0)},
   rate:()=>sheet(`<h2>Today's exchange rate</h2><p>How many ZiG for 1 US dollar? Prices in ZiG update straight away. Past sales keep the rate they were sold at.</p>
     <label for="rt">ZiG for 1 US$</label><input id="rt" inputmode="decimal" value="${S.rate}" autofocus><p class="low" id="err"></p>
     <div class="btns"><button data-a="close">Back</button><button class="pri" data-a="saveRate">Save rate</button></div>`),
   saveRate:()=>{const r=num($('#rt').value);if(r<=0)return msg('Please type a number, like 26.5');S.rate=r2(r);save();close();render()},
-  settings:()=>sheet(`<h2>Shop settings</h2><label for="sn">Shop name (shows on receipts)</label><input id="sn" value="${esc(S.shop)}">
+  settings:()=>sheet(`<h2>Shop settings</h2><label for="sn">Shop name (shows on receipts)</label><input id="sn" value="${esc(S.shop)}"><label for="sph">Shop phone (goes on receipts)</label><input id="sph" inputmode="tel" value="${esc(S.phone||'')}">
     <div class="btns"><button data-a="close">Back</button><button class="pri" data-a="saveSet">Save</button></div>
     <h3>Backup</h3><p class="mut">Everything is kept on this phone only. Tap Copy backup, then paste it into a WhatsApp message to yourself. To bring it back, paste it below.</p>
     <div class="btns"><button data-a="backup">Copy backup</button><a class="wa" href="https://wa.me/?text=${encodeURIComponent('Shop book backup '+new Date().toLocaleDateString()+'\n'+JSON.stringify(S))}" target="_blank" rel="noopener">Send backup on WhatsApp</a></div>
     <label for="rb">Restore from a backup</label><textarea id="rb" rows="3" placeholder="Paste a backup here"></textarea><p class="low" id="err"></p>
     <div class="btns"><button data-a="restore">Restore</button></div>
+    <h3>Set up again</h3><p class="mut">Go through the setup steps again, for example to set up a new shop on this phone.</p><div class="btns"><button data-a="resetup">Run setup again</button></div>
     <h3>Start fresh</h3><p class="mut">Removes the sample items and all sales, stock and people on this phone.</p><div class="btns"><button class="bad" data-a="wipe">Start fresh</button></div>`),
-  saveSet:()=>{S.shop=$('#sn').value.trim()||'My shop';save();close();render()},
+  saveSet:()=>{S.shop=$('#sn').value.trim()||'My shop';S.phone=$('#sph').value.trim();save();close();render()},
   backup:(i,b)=>{try{navigator.clipboard.writeText(JSON.stringify(S)).then(()=>{b.textContent='Copied'},()=>{b.textContent='Could not copy'})}catch(e){}},
   restore:()=>{const t=$('#rb').value;const j=t.indexOf('{');let d=null;try{d=JSON.parse(t.slice(j))}catch(e){}
     if(!d||!Array.isArray(d.products))return msg('That does not look like a backup. Paste the whole message.');S=d;fix();save();close();render()},
   wipe:()=>sheet(`<h2>Start fresh?</h2><p>Everything on this phone will be removed. This cannot be undone.</p><div class="btns"><button data-a="close">Cancel</button><button class="bad" data-a="wipe2">Yes, remove everything</button></div>`),
-  wipe2:()=>{const shop=S.shop,rate=S.rate;S={v:2,shop,rate,sample:false,products:[],sales:[],moves:[],sms:[],people:[],exp:[]};cart={};X={};save();close();tab='stock';render()}
+  wipe2:()=>{const shop=S.shop,rate=S.rate;S={v:2,shop,rate,phone:S.phone,setup:true,sample:false,products:[],sales:[],moves:[],sms:[],people:[],exp:[]};cart={};X={};save();close();tab='stock';render()}
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const f=A[b.dataset.a];if(f){if(b.tagName!=='A')e.preventDefault();f(b.dataset.i||'',b)}});
 document.addEventListener('change',e=>{if(e.target.id==='keep')$('#keepWho').hidden=!e.target.checked});
@@ -541,6 +599,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#sheet').hidden
 document.addEventListener('input',e=>{const id=e.target.id;
   if(id==='q'){q=e.target.value;const pos=e.target.selectionStart;render();const n=$('#q');n.focus();try{n.setSelectionRange(pos,pos)}catch(_){}}
   if(id==='given')showChange();
+  if(e.target.classList.contains('su'))su.items[+e.target.dataset.k][+e.target.dataset.f]=e.target.value;
   if(e.target.classList.contains('sp'))showLeft();
   if(id==='oa'){const a=num(e.target.value);$('#oz').textContent=a?zig(a):''}});
 render();
