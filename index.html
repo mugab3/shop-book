@@ -996,12 +996,13 @@ function rUse(){
 }
 
 /* ---------- several phones, one shop ---------- */
-const FB_CFG=null; // filled in once the online storage is set up
+const FB_CFG={apiKey:'AIzaSyDRNEk_zRe_0xckGN6zW1SYKC0P3FEP8M0',authDomain:'shop-book-dcad3.firebaseapp.com',projectId:'shop-book-dcad3',storageBucket:'shop-book-dcad3.firebasestorage.app',messagingSenderId:'34070670818',appId:'1:34070670818:web:8b80624d6261610f159dbb'}; // public web settings, safe to publish
 const fbCfg=()=>{try{const e=localStorage.getItem('sb.emu');if(e)return{cfg:{projectId:'demo-shopbook',apiKey:'x',appId:'x'},emu:JSON.parse(e)}}catch(e){}return FB_CFG?{cfg:FB_CFG}:null};
 const LIMIT={S:1,M:3,B:10};
 const KINDS={p:'products',s:'sales',m:'moves',e:'exp',b:'buys',q:'quotes',x:'sms',pe:'people',st:'staff'};
 const CFGK=['shop','phone','rate','rateLog','tax','biz','mgr','plan','code','trialStart','paidUntil','unlocks','alias'];
-let SH={};try{SH=JSON.parse(localStorage.getItem('shopbook.h'))||{}}catch(e){}
+let SH={},SPN={};try{SH=JSON.parse(localStorage.getItem('shopbook.h'))||{};SPN=JSON.parse(localStorage.getItem("shopbook.p"))||{}}catch(e){}
+const saveSP=()=>{try{localStorage.setItem('shopbook.p',JSON.stringify(SPN))}catch(e){}};
 let syncT=null,syncUp=false,syncErr='',pendingDraw=false;
 const shared=()=>!!(S.sync&&S.sync.sid);
 function recOut(k,r){if(k==='p'){const {qty,...o}=r;return JSON.stringify(o)}return JSON.stringify(r)}
@@ -1021,7 +1022,9 @@ function syncOut(){
   for(const r of now){const key=r.k+'_'+r.id,h=fnv(r.d);seen.add(key);if(SH[key]!==h){SH[key]=h;ch.push(r)}}
   for(const key in SH){if(seen.has(key)||key.startsWith('g_'))continue;const id=key.slice(key.indexOf('_')+1);delete SH[key];const g={k:'g',id:key,d:JSON.stringify({t:Date.now()})};SH['g_'+key]=fnv(g.d);ch.push(g)}
   try{localStorage.setItem('shopbook.h',JSON.stringify(SH))}catch(e){}
-  if(ch.length)SBSync.push(S.sync.sid,S.sync.dev,ch).then(()=>{syncErr='';S.sync.last=Date.now();try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}const e=$('#sst');if(e)e.innerHTML='This phone: <b>'+esc(S.sync.name)+'</b> · up to date '+dt(S.sync.last)},e=>{syncErr=String(e&&e.message||e)});
+  if(!ch.length)return Promise.resolve();
+  for(const r of ch)SPN[r.k+'_'+r.id]=1;saveSP();
+  return SBSync.push(S.sync.sid,S.sync.dev,ch).then(()=>{for(const r of ch)delete SPN[r.k+'_'+r.id];saveSP();syncErr='';S.sync.last=Date.now();try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}const e=$('#sst');if(e)e.innerHTML='This phone: <b>'+esc(S.sync.name)+'</b> · up to date '+dt(S.sync.last)},e=>{syncErr=String(e&&e.message||e)});
 }
 function syncSoon(){if(!shared())return;clearTimeout(syncT);syncT=setTimeout(syncOut,700)}
 function mergeIn(recs){
@@ -1047,6 +1050,7 @@ function evenUp(){const q={},now=Date.now();for(const m of S.moves)q[m.id]=(q[m.
   for(const p of S.products)if(!p.svc){const d=(p.qty||0)-(q[p.id]||0);if(d)S.moves.push({id:p.id,mid:uid(),t:now,d,why:'start'})}}
 function syncStart(){
   if(!shared())return;
+  for(const k in SPN)delete SH[k];
   fbLoad().then(()=>{syncUp=true;
     SBSync.listen(S.sync.sid,S.sync.dev,Math.max(0,(S.sync.since||0)-60000),(recs,max,err,cache)=>{
       if(err){syncErr=String(err.message||err);return}
@@ -1218,7 +1222,7 @@ const A={
   bk:()=>{S.lastBackup=Date.now();save()},
   backup:(i,b)=>{S.lastBackup=Date.now();save();try{navigator.clipboard.writeText(JSON.stringify(S)).then(()=>{b.textContent='Copied'},()=>{b.textContent='Could not copy'})}catch(e){}},
   restore:()=>{const t=$('#rb').value;const j=t.indexOf('{');let d=null;try{d=JSON.parse(t.slice(j))}catch(e){}
-    if(!d||!Array.isArray(d.products))return msg('That does not look like a backup. Paste the whole message.');S=d;fix();save();close();render()},
+    if(!d||!Array.isArray(d.products))return msg('That does not look like a backup. Paste the whole message.');const sy=S.sync;S=d;S.sync=sy;fix();save();close();render()},
   wipe:()=>sheet(`<h2>Start fresh?</h2><p>Everything on this phone will be removed. This cannot be undone.</p><div class="btns"><button data-a="close">Cancel</button><button class="bad" data-a="wipe2">Yes, remove everything</button></div>`),
   wipe2:()=>{const k=S;S={v:2,shop:k.shop,rate:k.rate,phone:k.phone,biz:k.biz,tax:k.tax,staff:k.staff,mgr:k.mgr,alias:k.alias,rateLog:k.rateLog,sync:k.sync,setup:true,sample:false,code:k.code,unlocks:k.unlocks,paidUntil:k.paidUntil,trialStart:k.trialStart,seq:k.seq,products:[],sales:[],moves:[],sms:[],people:[],exp:[],buys:[],quotes:[]};fix();cart={};X={};save();close();tab='stock';render()}
 };
@@ -1270,7 +1274,8 @@ Object.assign(A,{
   share:shareSheet,
   shareOn:()=>{const sid=Array.from(crypto.getRandomValues(new Uint8Array(15)),b=>AL[b%AL.length]).join('')+uid().slice(0,5);
     evenUp();S.sync={sid,dev:uid()+uid(),tag:'A',name:'Phone A',t:Date.now(),since:0};SH={};save();
-    fbLoad().then(()=>{syncOut();syncStart();shareSheet()}).catch(()=>{S.sync=null;save();msg('Could not connect. Check the internet and try again.')})},
+    const bt=document.querySelector('[data-a=shareOn]');if(bt){bt.disabled=true;bt.textContent='Getting ready…'}
+    fbLoad().then(()=>Promise.race([syncOut(),new Promise((_,no)=>setTimeout(()=>no(new Error('slow')),25000))])).then(()=>{syncStart();shareSheet()}).catch(()=>{S.sync=null;SH={};save();if(bt){bt.disabled=false;bt.textContent='Start sharing'}msg('Could not connect. Check the internet and try again.')})},
   copyLink:(i,b)=>{try{navigator.clipboard.writeText(shopLink()).then(()=>{if(b)b.textContent='Copied'},()=>{})}catch(e){}},
   joinGo:()=>{const sid=joinSid;$('#jb').innerHTML='<button disabled>Joining…</button>';
     SBSync.pull(sid).then(({recs,max})=>{
