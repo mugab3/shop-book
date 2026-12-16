@@ -87,6 +87,7 @@ input.mini{width:64px;min-height:36px;padding:4px 8px;display:inline-block}
 .filebtn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:52px;border-radius:12px;background:var(--blue);color:#fff;font-weight:700;margin:12px 0 4px;cursor:pointer}
 .filebtn input{position:absolute;width:1px;height:1px;opacity:0}
 .filebtn:focus-within{outline:3px solid var(--blue);outline-offset:2px}
+.plan{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;text-align:left;background:var(--bg);padding:10px 12px;min-height:56px}.plan.on{border-color:var(--blue);background:light-dark(#eef3ff,#14213d)}
 .tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:10px 0}
 .tools button{min-height:64px;text-align:left;line-height:1.2;padding:10px 12px}
 .duty{display:flex;align-items:center;gap:10px;background:var(--card);border-radius:12px;padding:6px 6px 6px 12px;margin:0 0 10px}.duty span{flex:1}
@@ -141,6 +142,9 @@ const KEY='sb-zw-7f3k9q-2026';
 const DAY=864e5,TRIAL=30;
 const AL='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const MON={'1':1,'3':3,'6':6,'Y':12};
+const PLANS={S:{name:'Small',price:5,what:'1 phone. Works offline.'},M:{name:'Medium',price:12,what:'Up to 3 phones share one shop.'},B:{name:'Big',price:25,what:'Up to 10 phones, permission levels for staff, owner watches from their own phone.'}};
+const plan=()=>lic().paid?(S.plan||'S'):'B';
+const bigPlan=()=>plan()==='B';
 function fnv(t){let x=0x811c9dc5;for(let i=0;i<t.length;i++){x^=t.charCodeAt(i);x=Math.imul(x,16777619)>>>0}return x}
 function unlockFor(pc,m){let a=fnv(KEY+'|'+pc+'|'+m),b=fnv(m+'|'+pc+'|'+KEY+a),o='';for(let i=0;i<6;i++){const v=i<3?a:b;o+=AL[(v>>>(i%3*9))%AL.length]}return m+'-'+o}
 const payCode=()=>S.code+'-'+(S.unlocks||0);
@@ -165,14 +169,14 @@ function fix(){
   S.v=2;
 }
 fix();
-const save=()=>{try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}};
+const save=()=>{try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}if(typeof syncSoon==='function')syncSoon()};
 
 const usd=n=>(r2(n)<0?'−$':'$')+Math.abs(r2(n)).toFixed(2);
 const zg=n=>'ZiG '+r2(n).toFixed(2);
 const zig=n=>zg(n*S.rate);
 const inCur=(n,c)=>c==='ZiG'?zg(n):usd(n);
 const toUSD=(n,c,rate)=>c==='ZiG'?n/(rate||S.rate):n;
-const bal=p=>r2(p.log.reduce((a,e)=>a+e.amt,0));
+const bal=p=>r2(p.log.reduce((a,e)=>a+(e.void?0:e.amt),0));
 const prod=id=>S.products.find(p=>p.id===id)||X[id];
 const isLow=p=>!p.svc&&p.qty<=p.low;
 const left=p=>p.svc?'Service':p.qty+' left';
@@ -193,7 +197,7 @@ function inPeriod(t,days){if(days===1)return sameDay(t);const d=new Date();d.set
 
 /* ---------- pop-up panel ---------- */
 function sheet(html){const s=$('#sheet');s.innerHTML='<div class="bk" data-a="close"></div><div class="pn" role="dialog" aria-modal="true">'+html+'</div>';s.hidden=false;const f=s.querySelector('[autofocus]');if(f)f.focus()}
-function close(){$('#sheet').hidden=true;$('#sheet').innerHTML=''}
+function close(){$('#sheet').hidden=true;$('#sheet').innerHTML='';if(typeof pendingDraw!=='undefined'&&pendingDraw){pendingDraw=false;render()}}
 function msg(t){const e=$('#err');if(e)e.textContent=t}
 
 /* ---------- Sell ---------- */
@@ -201,7 +205,7 @@ function vSell(){
   const list=S.products.filter(p=>!q||p.name.toLowerCase().includes(q.toLowerCase()));
   const d=duty();
   return `<h2>Sell</h2>
-  ${!isMgr()&&S.staff.length?`<div class="duty"><span>Selling now: <b>${d?esc(d.name):'nobody chosen'}</b></span><button data-a="duty" class="${d?'':'pri'}">${d?'Change':'Choose name'}</button></div>`:''}
+  ${S.mgr.pin&&curRole()!=='owner'&&S.staff.length?`<div class="duty"><span>Selling now: <b>${d?esc(d.name):'nobody chosen'}</b>${bigPlan()?' · '+RN[curRole()]:''}</span><button data-a="duty" class="${d?'':'pri'}">${d?'Change':'Choose name'}</button></div>`:''}
   ${isMgr()&&S.setup&&rateAge()>=2?`<div class="note">The rate was last changed ${rateAge()} days ago. Is 1 US$ still ${S.rate} ZiG? <button data-a="rate" style="min-height:34px;font-size:14px">Change rate</button></div>`:''}
   <div class="btns" style="margin:0 0 10px"><input id="q" type="search" placeholder="Search items" value="${esc(q)}" aria-label="Search items" style="flex:2"><button data-a="other">+ Other amount</button></div>
   <button data-a="order" style="width:100%;margin:0 0 10px">Big order? Photo or paste the list</button>
@@ -409,7 +413,7 @@ function vToday(){
   <button data-a="addExp" style="width:100%">+ Record money spent</button>
   ${E.slice().reverse().map(e=>`<div class="row"><div><b>${esc(e.note)}</b><br><span class="mut">${dt(e.t)}${e.cur==='ZiG'?' · paid '+zg(e.orig):''}</span></div><div class="amt">${usd(e.amt)}<br><button data-a="delExp" data-i="${e.id}" style="min-height:32px;font-size:13px">Remove</button></div></div>`).join('')}
   <h3>Sales</h3>
-  ${T.slice().reverse().slice(0,60).map(s=>`<div class="row" data-a="receipt" data-i="${s.id}" role="button" tabindex="0"><div><b>${period===1?time(s.t):dt(s.t)}</b> · ${s.items.map(i=>i.q+' '+esc(i.name)).join(', ')}<br><span class="mut">${esc(howPaid(s))}${s.who?' · '+esc((S.people.find(p=>p.id===s.who)||{}).name):''}</span></div><div class="amt">${usd(s.total)}<br><span class="mut">${esc(s.inv||s.no||'')}</span></div></div>`).join('')||'<p class="mut">Sales you make will show here.</p>'}
+  ${T.slice().reverse().slice(0,60).map(s=>`<div class="row" data-a="receipt" data-i="${s.id}" role="button" tabindex="0"><div><b>${period===1?time(s.t):dt(s.t)}</b> · ${s.items.map(i=>i.q+' '+esc(i.name)).join(', ')}<br><span class="mut">${esc(howPaid(s))}${s.who?' · '+esc((S.people.find(p=>p.id===s.who)||{}).name):''}${s.by?' · by '+esc(s.by):''}</span></div><div class="amt">${usd(s.total)}<br><span class="mut">${esc(s.inv||s.no||'')}</span></div></div>`).join('')||'<p class="mut">Sales you make will show here.</p>'}
   <h3>Shop settings</h3>
   <button data-a="settings" style="width:100%">Shop details, tax, plan and backup</button>
   <p class="mut" style="margin-top:14px">Your records are kept on this phone only. Back up now and then.</p>`;
@@ -418,10 +422,11 @@ function vStaffToday(){
   const R=totals(1),{T,by}=R,d=duty();
   return `<h2>Today</h2>
   <div class="big"><div class="hl"><span class="mut">Sales today</span><b>${T.length}</b></div><div><span class="mut">Cash in drawer should be</span><b>${usd(by.cashUSD.USD)}</b><span class="mut">plus ${zg(by.cashZiG.ZiG)}</span></div></div>
-  <button data-a="addExp" style="width:100%">+ Record money spent</button>
+  ${can('costs')?'<button data-a="addExp" style="width:100%">+ Record money spent</button>':''}
+  ${can('cancel')?'<p class="mut">Tap a sale to see it or cancel it.</p>':''}
   <h3>Sales today</h3>
   ${T.slice().reverse().map(s=>`<div class="row" data-a="receipt" data-i="${s.id}" role="button" tabindex="0"><div><b>${time(s.t)}</b> · ${s.items.map(i=>i.q+' '+esc(i.name)).join(', ')}<br><span class="mut">${esc(howPaid(s))}${s.by?' · by '+esc(s.by):''}</span></div><div class="amt">${usd(s.total)}</div></div>`).join('')||'<p class="mut">No sales yet today.</p>'}
-  <h3>Manager</h3><p class="mut">Profit, reports, prices and settings need the manager PIN.</p>
+  <h3>Manager</h3><p class="mut">Profit, reports, prices and settings need a ${bigPlan()?'manager or owner':'manager'} PIN.</p>
   <div class="btns" style="margin-top:0"><button class="pri" data-a="mgrOpen">Manager: unlock</button></div>`;
 }
 function summaryText(R){
@@ -472,7 +477,7 @@ function render(){
   $('#shop').textContent=S.shop;
   if(tab==='books'&&!isMgr())tab='today';
   $('#rateBtn').textContent='1 US$ = '+S.rate+' ZiG';
-  const rb=$('#roleBtn');rb.hidden=!S.mgr.pin||tab==='setup';rb.textContent=isMgr()?'Lock':'Manager';rb.dataset.a=isMgr()?'lock':'mgrOpen';
+  const rb=$('#roleBtn');rb.hidden=!S.mgr.pin||tab==='setup';const up=curRole()!=='cashier'&&curRole()!=='staff';rb.textContent=up?'Lock':(bigPlan()?'Unlock':'Manager');rb.dataset.a=up?'lock':'mgrOpen';
   $('#v').innerHTML=V[tab]();
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.i===tab||(tab==='books'&&b.dataset.i==='today')));
   $('#nav').hidden=tab==='setup';
@@ -556,11 +561,11 @@ function finish(){
   if(creditAmt||keep){const p=findPerson(name,(($('#ph')||{}).value||'').trim());who=p.id;
     if(creditAmt)p.log.push({t:now,amt:creditAmt,note:'Goods on credit',sid});
     if(keep)p.log.push({t:now,amt:-r2(toUSD(keep.amt,keep.cur)),note:'Left change at the shop ('+inCur(keep.amt,keep.cur)+')',sid});}
-  const s={id:sid,t:now,items:ids.map(id=>{const p=prod(id);return{id,name:p.name,q:cart[id],p:p.price,c:p.cost||0}}),total:t,rate:S.rate,pays,who,keep,no:'R-'+pad(++S.seq.r)};
-  if(creditAmt){s.inv='INV-'+pad(++S.seq.i);const d=num(($('#due')||{}).value||7);if(d)s.due=now+d*DAY;
+  const s={id:sid,t:now,items:ids.map(id=>{const p=prod(id);return{id,name:p.name,q:cart[id],p:p.price,c:p.cost||0}}),total:t,rate:S.rate,pays,who,keep,no:'R-'+(S.sync&&S.sync.sid?S.sync.tag:'')+pad(++S.seq.r)};
+  if(creditAmt){s.inv='INV-'+(S.sync&&S.sync.sid?S.sync.tag:'')+pad(++S.seq.i);const d=num(($('#due')||{}).value||7);if(d)s.due=now+d*DAY;
     const pe=S.people.find(x=>x.id===who),le=pe&&pe.log.find(e=>e.sid===sid&&e.amt>0);if(le)le.note='Invoice '+s.inv+(s.due?', pay by '+dateL(s.due):'')}
   if(S.biz.vat)s.vat=r2(vatIn(t));
-  if(!isMgr())s.by=(duty()||{}).name||'Staff';else if(S.staff.length)s.by='Manager';
+  {const w=whoName();if(w)s.by=w}
   for(const i of s.items){const p=S.products.find(x=>x.id===i.id);if(p&&!p.svc){p.qty-=i.q;S.moves.push({t:now,id:i.id,d:-i.q,why:'sale',sid})}}
   S.sales.push(s);cart={};X={};pay={m:'cashUSD',cur:'USD',split:false};save();render();receipt(s.id);
 }
@@ -618,13 +623,13 @@ function voidSale(id){
   const s=S.sales.find(x=>x.id===id);if(!s||s.void)return;
   s.void=true;const now=Date.now();
   for(const i of s.items){const p=S.products.find(x=>x.id===i.id);if(p){p.qty+=i.q;S.moves.push({t:now,id:i.id,d:i.q,why:'cancel',sid:id})}}
-  for(const p of S.people)p.log=p.log.filter(e=>e.sid!==id);
+  for(const p of S.people)for(const e of p.log)if(e.sid===id)e.void=true;
   save();render();receipt(id);
 }
 const intl=ph=>{let d=String(ph).replace(/\D/g,'');if(d.startsWith('0'))d='263'+d.slice(1);return d};
 
 /* ---------- stock editing ---------- */
-function stockActs(id,p){return `<h3>${p.qty} in stock</h3>
+function stockActs(id,p){if(!can('stock'))return `<h3>${p.qty} in stock</h3><p class="mut">A supervisor or manager can count it or record damaged stock.</p>`;return `<h3>${p.qty} in stock</h3>
   ${isMgr()?`<div class="btns" style="margin-top:0"><button class="pri" data-a="buy" data-i="${id}">Buy more of this</button></div>`:`<label for="rcv">New stock arrived (how many?)</label><div class="btns" style="margin:0"><input id="rcv" inputmode="numeric"><button class="pri" data-a="recv" data-i="${id}">Add</button></div>`}
   <label for="cnt">I counted the shelf (how many are there?)</label><div class="btns" style="margin:0"><input id="cnt" inputmode="numeric"><button data-a="count" data-i="${id}">Update</button></div>
   <h3>Damaged or lost</h3>
@@ -706,7 +711,7 @@ function person(id){
   ${b<0?`<label for="pd">Gave them back (US$)</label><div class="btns" style="margin:0"><input id="pd" inputmode="decimal" value="${(-b).toFixed(2)}"><button class="pri" data-a="gave" data-i="${p.id}">Record</button></div>`:''}
   <label for="pph">Phone</label><div class="btns" style="margin:0"><input id="pph" inputmode="tel" value="${esc(p.phone)}"><button data-a="savePh" data-i="${p.id}">Save</button></div>
   ${p.phone&&Math.abs(b)>.004?`<div class="btns"><a class="wa" href="https://wa.me/${intl(p.phone)}?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener">${b>0?'Send a reminder':'Tell them'} on WhatsApp</a></div>`:''}
-  <h3>History</h3>${p.log.slice().reverse().map(e=>`<div class="row"><div>${esc(e.note)}<br><span class="mut">${dt(e.t)}</span></div><div class="amt ${e.amt>0?'low':''}">${e.amt<0?'−'+usd(-e.amt):'+'+usd(e.amt)}</div></div>`).join('')||'<p class="mut">Nothing yet.</p>'}
+  <h3>History</h3>${p.log.filter(e=>!e.void).slice().reverse().map(e=>`<div class="row"><div>${esc(e.note)}<br><span class="mut">${dt(e.t)}</span></div><div class="amt ${e.amt>0?'low':''}">${e.amt<0?'−'+usd(-e.amt):'+'+usd(e.amt)}</div></div>`).join('')||'<p class="mut">Nothing yet.</p>'}
   <div class="btns"><button data-a="close">Close</button></div>`);
 }
 function addDebt(){
@@ -725,24 +730,40 @@ const rateAge=()=>{const L=S.rateLog;return L.length?Math.floor((Date.now()-L[L.
 
 /* ---------- manager and staff ---------- */
 let role='';try{role=sessionStorage.getItem('sb.role')||''}catch(e){}
-const isMgr=()=>!S.mgr.pin||role==='mgr';
+const PERMS={cashier:['sell'],staff:['sell','stock','costs'],supervisor:['sell','stock','costs','cancel'],manager:['sell','stock','costs','cancel','money'],owner:['sell','stock','costs','cancel','money','owner']};
+const RN={cashier:'Cashier',supervisor:'Supervisor',manager:'Manager',owner:'Owner',staff:'Worker'};
+const RD={cashier:'Sells, checks payments and records what customers owe.',supervisor:'Also counts stock, adds stock that arrived, records costs and cancels sales.',manager:'Also buys stock, changes prices, sees profit and reports, and changes the rate.',owner:'Everything, including staff, tax, plan and backup.'};
+function curRole(){
+  if(!S.mgr.pin||role==='mgr')return 'owner';
+  if(PERMS[role])return role;
+  if(!bigPlan())return 'staff';
+  const d=duty();return d&&PERMS[d.role]?d.role:'cashier';
+}
+const can=p=>PERMS[curRole()].includes(p);
+const isMgr=()=>can('money');
+const whoName=()=>{const d=duty(),ph=S.sync&&S.sync.sid?S.sync.name:'';if(role==='mgr'||!S.mgr.pin)return S.staff.length?(bigPlan()?'Owner':'Manager')+(ph?' ('+ph+')':''):ph;return (d?d.name:RN[curRole()])+(ph?' ('+ph+')':'')};
 const duty=()=>S.staff.find(x=>x.id===S.onDuty);
 const PER={day:'a day',week:'a week',month:'a month'};
 let after=null;
-function needMgr(fn){if(isMgr())return fn();after=fn;
-  sheet(`<h2>Manager only</h2><p>Only the manager can do this. Type the manager PIN.</p>
-  <label for="mp">Manager PIN</label><input id="mp" type="password" inputmode="numeric" autocomplete="off" autofocus><p class="low" id="err"></p>
+let needP='money';
+function needMgr(fn,p){p=p||'money';if(can(p))return fn();after=fn;needP=p;
+  const who=['supervisor','manager','owner'].filter(r=>PERMS[r].includes(p)).map(r=>RN[r].toLowerCase());
+  sheet(`<h2>${bigPlan()&&S.staff.some(x=>x.role&&x.role!=='cashier')?'Needs '+(who[0]==='owner'?'the owner':'a '+who[0]):'Manager only'}</h2><p>${bigPlan()&&who.length>1?'Ask a '+who.slice(0,-1).join(', ')+' or '+who[who.length-1]+' to type their PIN.':'Only the manager can do this. Type the manager PIN.'}</p>
+  <label for="mp">PIN</label><input id="mp" type="password" inputmode="numeric" autocomplete="off" autofocus><p class="low" id="err"></p>
   <div class="btns"><button data-a="close">Back</button><button class="pri" data-a="mgrIn">Unlock</button></div>`)}
-const MGR=['buy','bulk','delP','delP2','settings','rate','voidAsk','voidSale','resetup','wipe','wipe2','restore','delExp','books','staff','taxSet','scanBuy','editPrice'];
+const REQ={buy:'money',bulk:'money',delP:'money',delP2:'money',rate:'money',delExp:'money',books:'money',scanBuy:'money',period:'money',
+  voidAsk:'cancel',voidSale:'cancel',count:'stock',loss:'stock',recv:'stock',addExp:'costs',saveExp:'costs',
+  settings:'owner',share:'owner',shareOn:'owner',resetup:'owner',wipe:'owner',wipe2:'owner',restore:'owner',staff:'owner',taxSet:'owner',stEdit:'owner',stPay:'owner',pinSet:'owner',pinOff:'owner'};
 function staffSheet(){
   const [a,b]=monthRange(0);
-  sheet(`<h2>Staff and wages</h2>
+  sheet(`<h2>Staff${bigPlan()?', permissions':''} and wages</h2>
   ${S.staff.map(st=>{const paid=r2(S.exp.filter(e=>e.staff===st.id&&e.t>=a&&e.t<b).reduce((x,e)=>x+e.amt,0));
     return `<div class="card"><div style="display:flex;gap:8px;align-items:center"><b style="flex:1;font-size:18px">${esc(st.name)}</b><button data-a="stEdit" data-i="${st.id}">Edit</button></div>
-    <p class="mut" style="margin:4px 0 8px">Pay: ${st.pay?usd(st.pay)+' '+PER[st.per||'month']:'not set'} · Paid this month: <b>${usd(paid)}</b>${st.pin?' · has own PIN':''}</p>
+    <p class="mut" style="margin:4px 0 8px">${bigPlan()?'<span class="tag t-blue">'+RN[st.role||'cashier']+'</span> · ':''}Pay: ${st.pay?usd(st.pay)+' '+PER[st.per||'month']:'not set'} · Paid this month: <b>${usd(paid)}</b>${st.pin?' · has own PIN':''}</p>
     <button class="pri" data-a="stPay" data-i="${st.id}" style="width:100%">Pay ${esc(st.name)}</button></div>`}).join('')||'<p class="mut">No workers added yet.</p>'}
   <button data-a="stEdit" style="width:100%;margin-top:10px">+ Add a worker</button>
-  <h3>Manager PIN</h3>
+  ${bigPlan()?`<div class="note"><b>Permission levels (Big plan).</b> ${Object.entries(RD).map(([r,t])=>'<br><b>'+RN[r]+':</b> '+t).join('')}</div>`:''}
+  <h3>${bigPlan()?'Owner PIN':'Manager PIN'}</h3>
   <p class="mut">${S.mgr.pin?'A PIN is set. Workers can sell, check payments, count stock and record new stock, but they cannot see profit, change prices, buy stock, cancel sales or change settings.':'Set a PIN so workers can only sell and look after stock. Without a PIN, anyone using this phone sees everything, including profit.'}</p>
   <div class="btns" style="margin-top:0"><button ${S.mgr.pin?'':'class="pri"'} data-a="pinSet">${S.mgr.pin?'Change PIN':'Set a manager PIN'}</button>${S.mgr.pin?'<button data-a="pinOff">Remove PIN</button>':''}</div>
   ${S.mgr.pin&&role==='mgr'?'<div class="btns"><button data-a="lock">Lock now (hand phone to a worker)</button></div>':''}
@@ -753,7 +774,8 @@ function stEdit(id){const st=S.staff.find(x=>x.id===id)||{name:'',phone:'',pay:'
   <label for="wp">Phone (optional)</label><input id="wp" inputmode="tel" value="${esc(st.phone||'')}">
   <div class="two"><div><label for="wa">Pay (US$)</label><input id="wa" inputmode="decimal" value="${st.pay||''}"></div>
   <div><label for="wf">How often</label><select id="wf">${Object.entries(PER).map(([k,v])=>`<option value="${k}" ${st.per===k?'selected':''}>${v}</option>`).join('')}</select></div></div>
-  <label for="wpin">Worker PIN (optional, so others can't sell in their name)</label><input id="wpin" inputmode="numeric" value="${esc(st.pin||'')}" autocomplete="off">
+  ${bigPlan()?`<label>What can they do?</label>${['cashier','supervisor','manager','owner'].map(r=>`<label class="chk" style="align-items:flex-start"><input type="radio" name="wr" value="${r}" ${(st.role||'cashier')===r?'checked':''}><span>${RN[r]}<br><span class="mut" style="font-weight:400">${RD[r]}</span></span></label>`).join('')}`:''}
+  <label for="wpin">${bigPlan()?'Their PIN (needed for supervisors, managers and owners)':'Worker PIN (optional, so others can\'t sell in their name)'}</label><input id="wpin" inputmode="numeric" value="${esc(st.pin||'')}" autocomplete="off">
   <p class="low" id="err"></p>
   <div class="btns"><button data-a="staff">Back</button><button class="pri" data-a="stSave" data-i="${id||''}">Save</button></div>
   ${id?`<div class="btns"><button class="bad" data-a="stDel" data-i="${id}">Remove worker</button></div>`:''}`)}
@@ -973,6 +995,110 @@ function rUse(){
   }
 }
 
+/* ---------- several phones, one shop ---------- */
+const FB_CFG={apiKey:'AIzaSyDRNEk_zRe_0xckGN6zW1SYKC0P3FEP8M0',authDomain:'shop-book-dcad3.firebaseapp.com',projectId:'shop-book-dcad3',storageBucket:'shop-book-dcad3.firebasestorage.app',messagingSenderId:'34070670818',appId:'1:34070670818:web:8b80624d6261610f159dbb'}; // public web settings, safe to publish
+const fbCfg=()=>{try{const e=localStorage.getItem('sb.emu');if(e)return{cfg:{projectId:'demo-shopbook',apiKey:'x',appId:'x'},emu:JSON.parse(e)}}catch(e){}return FB_CFG?{cfg:FB_CFG}:null};
+const LIMIT={S:1,M:3,B:10};
+const KINDS={p:'products',s:'sales',m:'moves',e:'exp',b:'buys',q:'quotes',x:'sms',pe:'people',st:'staff'};
+const CFGK=['shop','phone','rate','rateLog','tax','biz','mgr','plan','code','trialStart','paidUntil','unlocks','alias'];
+let SH={},SPN={};try{SH=JSON.parse(localStorage.getItem('shopbook.h'))||{};SPN=JSON.parse(localStorage.getItem("shopbook.p"))||{}}catch(e){}
+const saveSP=()=>{try{localStorage.setItem('shopbook.p',JSON.stringify(SPN))}catch(e){}};
+let syncT=null,syncUp=false,syncErr='',pendingDraw=false;
+const shared=()=>!!(S.sync&&S.sync.sid);
+function recOut(k,r){if(k==='p'){const {qty,...o}=r;return JSON.stringify(o)}return JSON.stringify(r)}
+function allRecs(){
+  const out=[];
+  for(const [k,f] of Object.entries(KINDS))for(const r of S[f]){const id=k==='m'?r.mid:r.id;if(!id)continue;out.push({k,id,d:recOut(k,r)})}
+  const c={};for(const f of CFGK)c[f]=S[f];out.push({k:'cfg',id:'shop',d:JSON.stringify(c)});
+  out.push({k:'dv',id:S.sync.dev,d:JSON.stringify({tag:S.sync.tag,name:S.sync.name||'',t:S.sync.t||Date.now()})});
+  return out;
+}
+function fbLoad(){const c=fbCfg();if(!c)return Promise.reject(new Error('no cloud'));
+  return (window.SBSync?Promise.resolve():loadScript(new URL('fb.js',location.href).href)).then(()=>{SBSync.init(c.cfg,c.emu)})}
+function syncOut(){
+  if(!shared()||!window.SBSync)return;
+  let nm=0;for(const m of S.moves)if(!m.mid){m.mid=uid();nm++}if(nm)try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}
+  const now=allRecs(),seen=new Set(),ch=[];
+  for(const r of now){const key=r.k+'_'+r.id,h=fnv(r.d);seen.add(key);if(SH[key]!==h){SH[key]=h;ch.push(r)}}
+  for(const key in SH){if(seen.has(key)||key.startsWith('g_'))continue;const id=key.slice(key.indexOf('_')+1);delete SH[key];const g={k:'g',id:key,d:JSON.stringify({t:Date.now()})};SH['g_'+key]=fnv(g.d);ch.push(g)}
+  try{localStorage.setItem('shopbook.h',JSON.stringify(SH))}catch(e){}
+  if(!ch.length)return Promise.resolve();
+  for(const r of ch)SPN[r.k+'_'+r.id]=1;saveSP();
+  return SBSync.push(S.sync.sid,S.sync.dev,ch).then(()=>{for(const r of ch)delete SPN[r.k+'_'+r.id];saveSP();syncErr='';S.sync.last=Date.now();try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}const e=$('#sst');if(e)e.innerHTML='This phone: <b>'+esc(S.sync.name)+'</b> · up to date '+dt(S.sync.last)},e=>{syncErr=String(e&&e.message||e)});
+}
+function syncSoon(){if(!shared())return;clearTimeout(syncT);syncT=setTimeout(syncOut,700)}
+function mergeIn(recs){
+  let n=0;
+  for(const x of recs){
+    let d;try{d=JSON.parse(x.d)}catch(e){continue}
+    const key=x.k+'_'+x.id;
+    if(x.k==='g'){const [k,...rest]=x.id.split('_'),id=rest.join('_'),f=KINDS[k];if(f){const before=S[f].length;S[f]=S[f].filter(r=>(k==='m'?r.mid:r.id)!==id);if(S[f].length!==before)n++}delete SH[x.id];SH[key]=fnv(x.d);continue}
+    if(x.k==='cfg'){for(const f of CFGK)if(f in d){if(f==='paidUntil'||f==='unlocks')S[f]=Math.max(S[f]||0,d[f]||0);else if(f==='trialStart')S[f]=Math.min(S[f]||d[f],d[f]||S[f]);else S[f]=d[f]}n++;continue}
+    if(x.k==='dv')continue;
+    const f=KINDS[x.k];if(!f)continue;
+    const i=x.k==='m'?S[f].findIndex(r=>r.mid===d.mid):S[f].findIndex(r=>r.id===d.id);
+    if(x.k==='pe'&&i>=0){const old=S[f][i],m=new Map();for(const e of [...(old.log||[]),...(d.log||[])]){const kk=e.t+'|'+e.amt+'|'+e.note;const o=m.get(kk);m.set(kk,o?{...o,...e,void:o.void||e.void}:e)}d.log=[...m.values()].sort((a,b)=>a.t-b.t)}
+    if(x.k==='p'&&i>=0)d.qty=S[f][i].qty;
+    if(i>=0)S[f][i]=d;else S[f].push(d);
+    n++;
+  }
+  if(n){recount();fix();for(const r of allRecs())SH[r.k+'_'+r.id]=fnv(r.d);try{localStorage.setItem('shopbook.h',JSON.stringify(SH))}catch(e){}}
+  return n;
+}
+function recount(){const q={};for(const m of S.moves)q[m.id]=(q[m.id]||0)+m.d;for(const p of S.products)if(!p.svc)p.qty=q[p.id]||0}
+function evenUp(){const q={},now=Date.now();for(const m of S.moves)q[m.id]=(q[m.id]||0)+m.d;
+  for(const p of S.products)if(!p.svc){const d=(p.qty||0)-(q[p.id]||0);if(d)S.moves.push({id:p.id,mid:uid(),t:now,d,why:'start'})}}
+function syncStart(){
+  if(!shared())return;
+  for(const k in SPN)delete SH[k];
+  fbLoad().then(()=>{syncUp=true;
+    SBSync.listen(S.sync.sid,S.sync.dev,Math.max(0,(S.sync.since||0)-60000),(recs,max,err,cache)=>{
+      if(err){syncErr=String(err.message||err);return}
+      syncErr='';if(max>(S.sync.since||0))S.sync.since=max;
+      if(recs&&recs.length&&mergeIn(recs)){try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}redraw()}
+      else try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}
+    });
+    syncOut();
+  }).catch(e=>{syncErr='offline'});
+}
+function redraw(){const a=document.activeElement;if(!$('#sheet').hidden||(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))){pendingDraw=true;return}render()}
+const shopLink=()=>location.origin+location.pathname+'#join='+S.sync.sid;
+function devList(){return S.devs||[]}
+function shareSheet(){
+  if(!fbCfg())return sheet(`<h2>Phones in this shop</h2><p>Sharing between phones is not switched on yet. It is coming soon.</p><div class="btns"><button class="pri" data-a="close">OK</button></div>`);
+  if(!shared()){
+    const pl=plan();
+    if(pl==='S')return sheet(`<h2>Use more than one phone</h2><p>The <b>Small</b> plan is for one phone. With <b>Medium</b> (up to 3 phones) or <b>Big</b> (up to 10 phones and permission levels), all phones share the same items, sales and stock, and the owner can watch from their own phone.</p><div class="btns"><button data-a="close">Back</button><button class="pri" data-a="lic" data-i="M">See plans</button></div>`);
+    return sheet(`<h2>Use more than one phone</h2><p>All phones will share the same items, stock, sales and money owed. Each phone still works without data and catches up when it is back online.</p>
+    <p class="mut">Your ${pl==='M'?'Medium':'Big'} ${lic().paid?'plan':'free trial'} allows up to <b>${LIMIT[pl]} phones</b>.</p>
+    <p class="low" id="err"></p><div class="btns"><button data-a="close">Back</button><button class="pri" data-a="shareOn">Start sharing</button></div>`);
+  }
+  const txt=`Join ${S.shop} on Shop book. Open this link on the phone: ${shopLink()}`;
+  sheet(`<h2>Phones in this shop</h2>
+  <p>To add a phone, send it this link. Open it on the new phone and tap Join.</p>
+  <pre>${esc(shopLink())}</pre>
+  <div class="btns"><a class="wa" href="https://wa.me/?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener">Send link on WhatsApp</a><button data-a="copyLink">Copy link</button></div>
+  <div class="note">Only send this link to your own staff. Anyone with it can open your shop's records.</div>
+  <p class="mut" id="sst">This phone: <b>${esc(S.sync.name||'Phone '+S.sync.tag)}</b> · ${syncErr?'<span class="low">Waiting for internet</span>':S.sync.last?'up to date '+dt(S.sync.last):'saving…'}</p>
+  <div class="btns"><button data-a="close">Close</button></div>`);
+}
+function joinCheck(){
+  const m=location.hash.match(/join=([A-Za-z0-9]{20,})/);if(!m)return;
+  history.replaceState(null,'',location.pathname);
+  const sid=m[1];
+  if(S.sync&&S.sync.sid===sid)return;
+  if(!fbCfg())return;
+  sheet(`<h2>Join a shop</h2><p id="jmsg">Looking for the shop…</p><p class="low" id="err"></p><div class="btns" id="jb"><button data-a="close">Not now</button></div>`);
+  fbLoad().then(()=>SBSync.peek(sid)).then(c=>{
+    if(!c){$('#jmsg').textContent='This link does not work. Ask the owner to send it again.';return}
+    let d={};try{d=JSON.parse(c.d)}catch(e){}
+    joinSid=sid;
+    $('#jmsg').innerHTML=`Join <b>${esc(d.shop||'this shop')}</b>? This phone will show the shop's items, stock and sales.${S.setup&&!S.sample&&S.sales.length?'<br><br><span class="low">The sales and items already on this phone will be replaced. Back them up first if you need them.</span>':''}`;
+    $('#jb').innerHTML='<button data-a="close">Not now</button><button class="pri" data-a="joinGo">Join</button>';
+  }).catch(e=>{$('#jmsg').textContent='No internet. Connect to the internet and open the link again.'});
+}
+let joinSid='';
+
 /* ---------- actions ---------- */
 const A={
   tab:i=>{tab=i;q='';close();render();scrollTo(0,0)},
@@ -995,7 +1121,7 @@ const A={
   voidSale,
   copy:i=>{const s=S.sales.find(x=>x.id===i);try{navigator.clipboard.writeText(receiptText(s)).then(()=>{const b=document.querySelector('[data-a=copy]');if(b)b.textContent='Copied'},()=>{})}catch(e){}},
   editP,saveP,
-  recv:i=>{const n=Math.round(num($('#rcv').value)),p=prod(i);if(n<=0)return;p.qty+=n;S.moves.push({t:Date.now(),id:i,d:n,why:'delivery',by:isMgr()?'':(duty()||{}).name||'Staff'});save();render();editP(i);$('#cmsg').textContent=`Added ${n}. Now ${p.qty} in stock.`},
+  recv:i=>{const n=Math.round(num($('#rcv').value)),p=prod(i);if(n<=0)return;p.qty+=n;S.moves.push({t:Date.now(),id:i,d:n,why:'delivery',by:whoName()});save();render();editP(i);$('#cmsg').textContent=`Added ${n}. Now ${p.qty} in stock.`},
   count:i=>{const v=$('#cnt').value;if(v==='')return;const n=Math.round(num(v)),p=prod(i),d=n-p.qty;p.qty=n;S.moves.push({t:Date.now(),id:i,d,why:'count',name:p.name,c:p.cost});save();render();editP(i);$('#cmsg').innerHTML=d<0?`<span class="low">${-d} missing (worth ${usd(-d*p.cost)}).</span>`:d>0?`${d} more than expected.`:'Count matches. Nothing missing.'},
   lr:(i,b)=>{b.parentNode.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))},
   loss:i=>{const n=Math.round(num($('#lq').value)),p=prod(i);if(n<=0){$('#cmsg').textContent='Type how many.';return}
@@ -1022,7 +1148,7 @@ const A={
   saveExp:()=>{const a=r2(num($('#ea').value));if(a<=0)return msg('Type the amount.');
     const on=document.querySelector('.pill:not(#ec) [data-a=lr].on'),cur=document.querySelector('#ec .on').dataset.i;
     const note=EX[on?+on.dataset.i:0]+($('#en').value.trim()?': '+$('#en').value.trim():'');
-    S.exp.push({id:uid(),t:Date.now(),amt:r2(toUSD(a,cur)),cur,orig:a,note,cat:EX[on?+on.dataset.i:0],by:isMgr()?'':(duty()||{}).name||'Staff'});save();close();render()},
+    S.exp.push({id:uid(),t:Date.now(),amt:r2(toUSD(a,cur)),cur,orig:a,note,cat:EX[on?+on.dataset.i:0],by:whoName()});save();close();render()},
   delExp:i=>{S.exp=S.exp.filter(e=>e.id!==i);save();render()},
   su1:()=>{const r=num($('#u3').value);if(r<=0)return msg('Please type today\'s rate, like 26.5');S.shop=$('#u1').value.trim()||'My shop';S.phone=$('#u2').value.trim();S.rate=r2(r);setRate(r);save();su.step=2;render();scrollTo(0,0)},
   su2:k=>{su.pack=k;su.items=PACKS[k][1].map(i=>[i[0],i[1],i[2],i[3]||0,'']);su.step=3;render();scrollTo(0,0)},
@@ -1048,29 +1174,33 @@ const A={
   bsave:buySave,buyView,
   quote:()=>{const {t}=cartTotal(),ids=Object.keys(cart).filter(id=>prod(id));if(!ids.length)return;
     const to=(($('#who')||{}).value||'').trim(),ph=(($('#ph')||{}).value||'').trim();
-    const x={id:uid(),t:Date.now(),no:'QUO-'+pad(++S.seq.q),to,ph,rate:S.rate,total:t,items:ids.map(id=>{const p=prod(id);return{id,name:p.name,q:cart[id],p:p.price}})};
+    const x={id:uid(),t:Date.now(),no:'QUO-'+(S.sync&&S.sync.sid?S.sync.tag:'')+pad(++S.seq.q),to,ph,rate:S.rate,total:t,items:ids.map(id=>{const p=prod(id);return{id,name:p.name,q:cart[id],p:p.price}})};
     S.quotes.push(x);cart={};X={};save();render();qView(x.id)},
   qView,
   qSale:i=>{const x=S.quotes.find(q=>q.id===i);if(!x)return;cart={};X={};for(const it of x.items){if(S.products.find(p=>p.id===it.id))cart[it.id]=it.q;else{const id='x'+uid();X[id]={id,name:it.name,price:it.p,cost:0,qty:0};cart[id]=it.q}}
     x.done=true;save();tab='sell';close();render();checkout()},
   print:i=>printDoc(i),
-  lic:()=>{const L=lic(),ph=SELLER.phone,until=new Date(L.end).toLocaleDateString([], {day:'numeric',month:'long',year:'numeric'});
-    const wa=`Hi ${SELLER.name}, I have paid for Shop book. Shop: ${S.shop}. Payment code: ${payCode()}`;
+  lic:i=>{const L=lic(),ph=SELLER.phone,until=new Date(L.end).toLocaleDateString([], {day:'numeric',month:'long',year:'numeric'});
+    const pk=PLANS[i]?i:(S.wantPlan||S.plan||'S');S.wantPlan=pk;const P=PLANS[pk];
+    const wa=`Hi ${SELLER.name}, I have paid for Shop book ${P.name} ($${P.price} a month). Shop: ${S.shop}. Payment code: ${payCode()}`;
     sheet(`<h2>${L.st==='ok'||L.st==='soon'?(L.paid?'Your plan':'Free trial'):'Time to pay'}</h2>
-    <p>${L.d>0?`${L.paid?'Paid':'Free'} until <b>${until}</b> (${L.d} day${L.d>1?'s':''} left).`:`Your time ended on <b>${until}</b>.`} ${L.st==='locked'?'You can still see all your records, but new sales are paused.':''}</p>
+    <p>${L.paid?`You are on <b>${PLANS[S.plan||'S'].name}</b>. `:'The free trial has everything in Big, so you can try it all. '}${L.d>0?`${L.paid?'Paid':'Free'} until <b>${until}</b> (${L.d} day${L.d>1?'s':''} left).`:`Your time ended on <b>${until}</b>.`} ${L.st==='locked'?'You can still see all your records, but new sales are paused.':''}</p>
+    <h3>Pick a plan</h3>
+    ${Object.entries(PLANS).map(([k,x])=>`<button class="card plan ${k===pk?'on':''}" data-a="lic" data-i="${k}"><b>${x.name} · $${x.price} a month</b><span class="mut">${x.what}</span></button>`).join('')}
     <h3>How to pay</h3>
     <ol style="padding-left:20px;margin:0">
-      <li>Send <b>$5 a month</b> on EcoCash${ph?` to <b>${esc(ph)}</b> (${esc(SELLER.name)})`:` to ${esc(SELLER.name)}`}. Pay for 12 months and get 2 free ($50).</li>
-      <li>Send ${esc(SELLER.name)} your payment code on WhatsApp${SELLER.wa?` (${esc(SELLER.wa)})`:''}:<div class="code">${payCode()}</div></li>
+      <li>Send <b>$${P.price} a month</b> on EcoCash${ph?` to <b>${esc(ph)}</b> (${esc(SELLER.name)})`:` to ${esc(SELLER.name)}`}. Pay for 12 months and get 2 free ($${P.price*10}).</li>
+      <li>Send ${esc(SELLER.name)} your payment code on WhatsApp${SELLER.wa?` (${esc(SELLER.wa)})`:''}, and say which plan:<div class="code">${payCode()}</div></li>
       <li>Type the unlock code you get back:</li></ol>
     <input id="uc" placeholder="e.g. 1-ABC234" autocapitalize="characters" style="text-transform:uppercase"><p class="low" id="err"></p>
     <div class="btns"><button class="pri" data-a="unlock">Unlock</button></div>
     ${SELLER.wa?`<div class="btns"><a class="wa" href="https://wa.me/${intl(SELLER.wa)}?text=${encodeURIComponent(wa)}" target="_blank" rel="noopener">Send payment code on WhatsApp</a></div>`:''}
     <div class="btns"><button data-a="close">Close</button></div>`)},
-  unlock:()=>{const v=($('#uc').value||'').toUpperCase().replace(/[^A-Z0-9]/g,'');const m=v[0];
-    if(!MON[m]||v.length!==7||unlockFor(payCode(),m).replace('-','')!==v)return msg('That code does not work. Check it and try again.');
+  unlock:()=>{const v=($('#uc').value||'').toUpperCase().replace(/[^A-Z0-9]/g,'');const m=v[0],t=v.length===8?v[1]:'S';
+    if(!MON[m]||!PLANS[t]||(v.length!==7&&v.length!==8)||unlockFor(payCode(),v.length===8?m+t:m).replace('-','')!==v)return msg('That code does not work. Check it and try again.');
+    S.plan=t;
     const L=lic();S.paidUntil=Math.max(Date.now(),L.end)+MON[m]*30*DAY;S.unlocks++;save();render();
-    sheet(`<p><span class="tag t-ok">Unlocked</span></p><h2>Thank you!</h2><p>Paid until <b>${new Date(S.paidUntil).toLocaleDateString([], {day:'numeric',month:'long',year:'numeric'})}</b>.</p><div class="btns"><button class="pri" data-a="close">Carry on</button></div>`)},
+    sheet(`<p><span class="tag t-ok">Unlocked</span></p><h2>Thank you!</h2><p>${PLANS[S.plan].name} plan. Paid until <b>${new Date(S.paidUntil).toLocaleDateString([], {day:'numeric',month:'long',year:'numeric'})}</b>.</p><div class="btns"><button class="pri" data-a="close">Carry on</button></div>`)},
   rate:()=>{const L=S.rateLog.slice(-6).reverse();sheet(`<h2>Exchange rate</h2><p>How many ZiG for 1 US dollar? Prices in ZiG change straight away. Past sales keep the rate they were sold at.</p>
     <label for="rt">ZiG for 1 US$</label><input id="rt" inputmode="decimal" value="${S.rate}" autofocus><p class="mut" id="rtx">So $1.00 = ${zg(S.rate)}, $5.00 = ${zg(5*S.rate)}</p><p class="low" id="err"></p>
     <div class="btns"><button data-a="close">Back</button><button class="pri" data-a="saveRate">Save rate</button></div>
@@ -1080,6 +1210,7 @@ const A={
     <label for="sad">Address (optional, goes on receipts)</label><input id="sad" value="${esc(S.biz.addr)}" placeholder="e.g. Stand 123, Glen View 3">
     <div class="btns"><button data-a="close">Back</button><button class="pri" data-a="saveSet">Save</button></div>
     <h3>Tax, staff and rate</h3><div class="btns" style="margin-top:0"><button data-a="taxSet">Tax settings</button><button data-a="staff">Staff and PIN</button><button data-a="rate">Exchange rate</button></div>
+    <h3>Phones in this shop</h3><p class="mut">${shared()?'This shop is shared between phones.':'Use Shop book on more than one phone (Medium and Big plans).'}</p><div class="btns" style="margin-top:0"><button data-a="share">${shared()?'See phones and add one':'Use more than one phone'}</button></div>
     <h3>Your plan</h3><div class="btns" style="margin-top:0"><button data-a="lic">See plan and pay</button></div>
     <h3>Backup</h3><p class="mut">Everything is kept on this phone only. Tap Copy backup, then paste it into a WhatsApp message to yourself. To bring it back, paste it below.</p>
     <div class="btns"><button data-a="backup">Copy backup</button><a class="wa" data-a="bk" href="https://wa.me/?text=${encodeURIComponent('Shop book backup '+new Date().toLocaleDateString()+'\n'+JSON.stringify(S))}" target="_blank" rel="noopener">Send backup on WhatsApp</a></div>
@@ -1091,18 +1222,23 @@ const A={
   bk:()=>{S.lastBackup=Date.now();save()},
   backup:(i,b)=>{S.lastBackup=Date.now();save();try{navigator.clipboard.writeText(JSON.stringify(S)).then(()=>{b.textContent='Copied'},()=>{b.textContent='Could not copy'})}catch(e){}},
   restore:()=>{const t=$('#rb').value;const j=t.indexOf('{');let d=null;try{d=JSON.parse(t.slice(j))}catch(e){}
-    if(!d||!Array.isArray(d.products))return msg('That does not look like a backup. Paste the whole message.');S=d;fix();save();close();render()},
+    if(!d||!Array.isArray(d.products))return msg('That does not look like a backup. Paste the whole message.');const sy=S.sync;S=d;S.sync=sy;fix();save();close();render()},
   wipe:()=>sheet(`<h2>Start fresh?</h2><p>Everything on this phone will be removed. This cannot be undone.</p><div class="btns"><button data-a="close">Cancel</button><button class="bad" data-a="wipe2">Yes, remove everything</button></div>`),
-  wipe2:()=>{const k=S;S={v:2,shop:k.shop,rate:k.rate,phone:k.phone,biz:k.biz,tax:k.tax,staff:k.staff,mgr:k.mgr,alias:k.alias,rateLog:k.rateLog,setup:true,sample:false,code:k.code,unlocks:k.unlocks,paidUntil:k.paidUntil,trialStart:k.trialStart,seq:k.seq,products:[],sales:[],moves:[],sms:[],people:[],exp:[],buys:[],quotes:[]};fix();cart={};X={};save();close();tab='stock';render()}
+  wipe2:()=>{const k=S;S={v:2,shop:k.shop,rate:k.rate,phone:k.phone,biz:k.biz,tax:k.tax,staff:k.staff,mgr:k.mgr,alias:k.alias,rateLog:k.rateLog,sync:k.sync,setup:true,sample:false,code:k.code,unlocks:k.unlocks,paidUntil:k.paidUntil,trialStart:k.trialStart,seq:k.seq,products:[],sales:[],moves:[],sms:[],people:[],exp:[],buys:[],quotes:[]};fix();cart={};X={};save();close();tab='stock';render()}
 };
 Object.assign(A,{
-  mgrIn:()=>{if(($('#mp').value||'')!==S.mgr.pin)return msg('That PIN is not right.');role='mgr';try{sessionStorage.setItem('sb.role','mgr')}catch(e){}close();render();const f=after;after=null;if(f)f()},
+  mgrIn:()=>{const v=$('#mp').value||'';let r='';
+    if(v&&v===S.mgr.pin)r='mgr';else if(bigPlan()){const st=S.staff.find(x=>x.pin&&x.pin===v&&PERMS[x.role]);if(st&&PERMS[st.role].includes(needP))r=st.role;else if(st)return msg(st.name+' is a '+RN[st.role].toLowerCase()+' and cannot do this.')}
+    if(!r)return msg('That PIN is not right.');role=r;try{sessionStorage.setItem('sb.role',r)}catch(e){}close();render();const f=after;after=null;if(f)f()},
   mgrOpen:()=>needMgr(()=>{tab='today';render()}),
-  lock:()=>{role='';try{sessionStorage.removeItem('sb.role')}catch(e){}close();tab='sell';render();scrollTo(0,0)},
+  lock:()=>{role='';{const d=duty();if(d&&d.role&&d.role!=='cashier')S.onDuty='';save()}try{sessionStorage.removeItem('sb.role')}catch(e){}close();tab='sell';render();scrollTo(0,0)},
   staff:staffSheet,stEdit,stPay,
   stSave:id=>{const name=$('#wn').value.trim();if(!name)return msg('Type the worker\'s name.');const pin=$('#wpin').value.trim();
     if(pin&&pin===S.mgr.pin)return msg('Use a different PIN from the manager PIN.');
-    const d={name,phone:$('#wp').value.trim(),pay:r2(num($('#wa').value)),per:$('#wf').value,pin};
+    const rr=document.querySelector('input[name=wr]:checked'),wr=rr?rr.value:'cashier';
+    if(bigPlan()&&wr!=='cashier'&&!/^\d{4,8}$/.test(pin))return msg('A '+RN[wr].toLowerCase()+' needs a PIN of 4 to 8 numbers.');
+    if(pin&&S.staff.some(x=>x.pin===pin&&x.id!==id))return msg('Someone else already uses that PIN.');
+    const d={name,phone:$('#wp').value.trim(),pay:r2(num($('#wa').value)),per:$('#wf').value,pin,role:bigPlan()?wr:'cashier'};
     if(id)Object.assign(S.staff.find(x=>x.id===id),d);else S.staff.push({id:uid(),...d});save();render();staffSheet()},
   stDel:id=>{S.staff=S.staff.filter(x=>x.id!==id);if(S.onDuty===id)S.onDuty='';save();render();staffSheet()},
   stPaid:id=>{const st=S.staff.find(x=>x.id===id),a=r2(num($('#ea').value));if(a<=0)return msg('Type the amount.');const cur=document.querySelector('#ec .on').dataset.i,n=$('#en').value.trim();
@@ -1134,8 +1270,28 @@ Object.assign(A,{
   rBack:()=>readSheet(rd.mode),
   rUse,
 });
+Object.assign(A,{
+  share:shareSheet,
+  shareOn:()=>{const sid=Array.from(crypto.getRandomValues(new Uint8Array(15)),b=>AL[b%AL.length]).join('')+uid().slice(0,5);
+    evenUp();S.sync={sid,dev:uid()+uid(),tag:'A',name:'Phone A',t:Date.now(),since:0};SH={};save();
+    const bt=document.querySelector('[data-a=shareOn]');if(bt){bt.disabled=true;bt.textContent='Getting ready…'}
+    fbLoad().then(()=>Promise.race([syncOut(),new Promise((_,no)=>setTimeout(()=>no(new Error('slow')),25000))])).then(()=>{syncStart();shareSheet()}).catch(()=>{S.sync=null;SH={};save();if(bt){bt.disabled=false;bt.textContent='Start sharing'}msg('Could not connect. Check the internet and try again.')})},
+  copyLink:(i,b)=>{try{navigator.clipboard.writeText(shopLink()).then(()=>{if(b)b.textContent='Copied'},()=>{})}catch(e){}},
+  joinGo:()=>{const sid=joinSid;$('#jb').innerHTML='<button disabled>Joining…</button>';
+    SBSync.pull(sid).then(({recs,max})=>{
+      const dv=recs.filter(r=>r.k==='dv'),c=recs.find(r=>r.k==='cfg');let cfg={};try{cfg=JSON.parse(c.d)}catch(e){}
+      const paid=(cfg.paidUntil||0)>=Math.max((cfg.trialStart||0)+TRIAL*DAY,cfg.paidUntil||0)&&cfg.unlocks>0,pl=paid?(cfg.plan||'S'):'B';
+      if(dv.length>=LIMIT[pl]){$('#jmsg').innerHTML=`<span class="low">This shop already has ${dv.length} phone${dv.length>1?'s':''}, the most its ${PLANS[pl].name} plan allows. The owner can move up to a bigger plan.</span>`;$('#jb').innerHTML='<button data-a="close">OK</button>';return}
+      const tags=new Set(dv.map(r=>{try{return JSON.parse(r.d).tag}catch(e){return ''}}));let tag='A';for(const ch of AL)if(!tags.has(ch)){tag=ch;break}
+      S={v:2,products:[],sales:[],moves:[],sms:[],people:[],exp:[],buys:[],quotes:[],staff:[],setup:true,sample:false,seq:{r:0,i:0,q:0}};
+      S.sync={sid,dev:uid()+uid(),tag,name:'Phone '+tag,t:Date.now(),since:max};SH={};
+      mergeIn(recs.filter(r=>r.k!=='g'));fix();S.sync.since=max;save();role='';try{sessionStorage.removeItem('sb.role')}catch(e){}
+      syncOut();syncStart();tab='sell';close();render();
+      sheet(`<p><span class="tag t-ok">Joined</span></p><h2>${esc(S.shop)}</h2><p>This phone is now <b>${esc(S.sync.name)}</b> in ${esc(S.shop)}. Sales made here show on the other phones, and theirs show here.</p><div class="btns"><button class="pri" data-a="close">Start</button></div>`);
+    }).catch(()=>{$('#jmsg').textContent='Could not join. Check the internet and try again.';$('#jb').innerHTML='<button data-a="close">OK</button>'})},
+});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const n=b.dataset.a,f=A[n];if(!f)return;if(b.tagName!=='A')e.preventDefault();
-  const run=()=>f(b.dataset.i||'',b);if(MGR.includes(n)&&!isMgr()&&!(n==='period'&&b.dataset.i==='1'))return needMgr(()=>f(b.dataset.i||'',null));run()});
+  const rq=REQ[n];if(rq&&!can(rq)&&!(n==='period'&&b.dataset.i==='1'))return needMgr(()=>f(b.dataset.i||'',null),rq);f(b.dataset.i||'',b)});
 document.addEventListener('change',e=>{if(e.target.id==='keep')$('#keepWho').hidden=!e.target.checked;
   if(e.target.matches('select.bl')){buy.lines[+e.target.dataset.k].pid=e.target.value;buySheet()}
   if(e.target.matches('select.rl')){rd.lines[+e.target.dataset.k].pid=e.target.value;rReview()}
@@ -1155,7 +1311,8 @@ document.addEventListener('input',e=>{const id=e.target.id;
   if(e.target.classList.contains('rl')&&e.target.tagName==='INPUT')rd.lines[+e.target.dataset.k][e.target.dataset.f]=e.target.value;
   if(id==='rt'&&$('#rtx')){const r=num(e.target.value);$('#rtx').textContent=r>0?`So $1.00 = ${zg(r)}, $5.00 = ${zg(5*r)}`:''}
   if(id==='oa'){const a=num(e.target.value);$('#oz').textContent=a?zig(a):''}});
-render();
+render();joinCheck();syncStart();
+window.addEventListener('hashchange',joinCheck);
 try{if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')&&!/claude/.test(location.hostname))navigator.serviceWorker.register('sw.js');if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
 }
 </script>
