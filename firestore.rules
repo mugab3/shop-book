@@ -1,0 +1,12 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Each shop lives under a long secret id. Phones that have the shop's link can read and write it.
+    match /shops/{sid}/recs/{rid} {
+      allow read: if sid.size() >= 20 && sid.size() <= 40;
+      allow write: if sid.size() >= 20 && sid.size() <= 40
+        && request.resource.data.keys().hasOnly(['k','id','d','dev','u'])
+        && request.resource.data.d is string && request.resource.data.d.size() < 500000;
+    }
+  }
+}
