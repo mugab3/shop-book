@@ -52,6 +52,7 @@ h3{font-size:18px;margin:18px 0 8px}
 .big b{display:block;font-size:26px;font-weight:800;line-height:1.1}
 .big .hl{background:var(--blue);color:#fff}.big .hl .mut{color:#dfe8ff}
 #lic{display:block;width:100%;border-radius:0;text-align:left;padding:10px 16px;font-size:15px;position:sticky;top:64px;z-index:4}
+#home{display:block;width:100%;border-radius:0;text-align:left;padding:10px 16px;font-size:15px;background:var(--blue);color:#fff}#home.moved{background:var(--amb);color:#111}#home[hidden]{display:none}
 #lic[hidden]{display:none}#lic.soon{background:var(--amb);color:#111}#lic.grace,#lic.locked{background:var(--red);color:#fff}
 .code{font-size:30px;font-weight:800;letter-spacing:2px;text-align:center;background:var(--card);border-radius:12px;padding:12px;margin:8px 0}
 .bar{position:fixed;left:0;right:0;bottom:64px;z-index:6;padding:8px 16px;background:var(--bg);border-top:1px solid var(--line)}
@@ -105,6 +106,7 @@ header button[hidden]{display:none}
 <body>
 <header><h1 id="shop">Shop book</h1><button id="rateBtn" data-a="rate">Rate</button><button id="roleBtn" data-a="lock" hidden>Lock</button></header>
 <button id="lic" data-a="lic" hidden></button>
+<button id="home" data-a="home" hidden></button>
 <main id="v"><p>Loading your shop…</p></main>
 <div class="bar" id="bar" hidden></div>
 <nav id="nav">
