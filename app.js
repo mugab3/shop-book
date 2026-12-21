@@ -817,16 +817,55 @@ function readSheet(mode){
   <div class="btns"><button data-a="close">Back</button><button class="pri" data-a="rGo">Find the items</button></div>`);
 }
 function loadScript(src){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
+// Make a phone photo easier to read: straighten it, even out shadows, turn it black and white, remove table lines.
+function bwOf(g,w,h,t){
+  const I=new Float64Array((w+1)*(h+1));
+  for(let y=0;y<h;y++){let r=0;for(let x=0;x<w;x++){r+=g[y*w+x];I[(y+1)*(w+1)+x+1]=I[y*(w+1)+x+1]+r}}
+  const s=Math.max(8,Math.round(Math.max(w,h)/40)),o=new Uint8Array(w*h);
+  for(let y=0;y<h;y++){const y0=Math.max(0,y-s),y1=Math.min(h,y+s+1);for(let x=0;x<w;x++){const x0=Math.max(0,x-s),x1=Math.min(w,x+s+1);
+    const sum=I[y1*(w+1)+x1]-I[y0*(w+1)+x1]-I[y1*(w+1)+x0]+I[y0*(w+1)+x0];o[y*w+x]=g[y*w+x]*(x1-x0)*(y1-y0)<sum*(1-t)?1:0}}
+  return o;
+}
+function grayOf(src,w,h,ang){
+  const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});
+  x.fillStyle='#fff';x.fillRect(0,0,w,h);
+  if(ang){x.translate(w/2,h/2);x.rotate(-ang*Math.PI/180);x.translate(-w/2,-h/2)}
+  x.drawImage(src,0,0,w,h);
+  const d=x.getImageData(0,0,w,h).data,g=new Uint8Array(w*h);
+  for(let i=0;i<g.length;i++)g[i]=(d[i*4]*77+d[i*4+1]*150+d[i*4+2]*29)>>8;
+  return g;
+}
+function skewOf(src,W,H){
+  const k=600/Math.max(W,H),w=Math.max(1,Math.round(W*k)),h=Math.max(1,Math.round(H*k));
+  const b=bwOf(grayOf(src,w,h,0),w,h,.15),pts=[];
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(b[y*w+x])pts.push(x,y);
+  if(pts.length<50)return 0;
+  const sc=a=>{const r=a*Math.PI/180,sn=Math.sin(r),cs=Math.cos(r),n=h+w,hist=new Float64Array(2*n);
+    for(let i=0;i<pts.length;i+=2){const v=Math.round(pts[i+1]*cs-pts[i]*sn)+n;hist[v]++}
+    let s=0;for(let i=1;i<hist.length;i++){const d=hist[i]-hist[i-1];s+=d*d}return s};
+  let best=0,bs=-1;for(let a=-15;a<=15;a+=.5){const s=sc(a);if(s>bs){bs=s;best=a}}
+  const c0=best;for(let a=c0-.5;a<=c0+.5;a+=.1){const s=sc(a);if(s>bs){bs=s;best=a}}
+  return Math.abs(best)<.2?0:best;
+}
 async function shrink(file){
-  const bmp=await createImageBitmap(file);const k=Math.min(1,2200/Math.max(bmp.width,bmp.height));
-  const c=document.createElement('canvas');c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);
-  const x=c.getContext('2d');x.filter='grayscale(1) contrast(1.4)';x.drawImage(bmp,0,0,c.width,c.height);return c;
+  const bmp=await createImageBitmap(file);
+  const k=Math.min(2,2400/Math.max(bmp.width,bmp.height)),w=Math.round(bmp.width*k),h=Math.round(bmp.height*k);
+  const ang=skewOf(bmp,bmp.width,bmp.height);
+  const b=bwOf(grayOf(bmp,w,h,ang),w,h,.14);
+  // table lines: long straight runs of ink
+  const L=Math.round(w*.1),V=Math.round(h*.05),kill=new Uint8Array(w*h);
+  for(let y=0;y<h;y++){let s=-1;for(let x=0;x<=w;x++){const on=x<w&&b[y*w+x];if(on&&s<0)s=x;if(!on&&s>=0){if(x-s>=L)for(let i=s;i<x;i++)kill[y*w+i]=1;s=-1}}}
+  for(let x=0;x<w;x++){let s=-1;for(let y=0;y<=h;y++){const on=y<h&&b[y*w+x];if(on&&s<0)s=y;if(!on&&s>=0){if(y-s>=V)for(let i=s;i<y;i++)kill[i*w+x]=1;s=-1}}}
+  const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d'),im=x.createImageData(w,h);
+  for(let i=0;i<w*h;i++){const v=b[i]&&!kill[i]?0:255;im.data[i*4]=im.data[i*4+1]=im.data[i*4+2]=v;im.data[i*4+3]=255}
+  x.putImageData(im,0,0);return c;
 }
 async function ocr(file,prog){
   const base=new URL('ocr/',location.href).href;
   if(!window.Tesseract){prog('Getting the reader ready (first time only)…');await loadScript(base+'tesseract.min.js')}
   if(!ocrW)ocrW=await Tesseract.createWorker('eng',1,{workerPath:base+'worker.min.js',corePath:base,langPath:base.replace(/\/$/,''),gzip:true,
     logger:m=>{if(m.status==='recognizing text')prog('Reading the photo… '+Math.round(m.progress*100)+'%');else if(m.status&&m.progress!=null)prog('Getting the reader ready… '+Math.round(m.progress*100)+'%')}});
+  if(!ocrW.set){await ocrW.setParameters({tessedit_pageseg_mode:'4',preserve_interword_spaces:'1'});ocrW.set=1}
   const img=await shrink(file);
   const {data}=await ocrW.recognize(img);
   return data.text;
@@ -840,39 +879,68 @@ const norm=s=>String(s).toLowerCase().replace(/[^a-z0-9.]+/g,' ').replace(/\s+/g
 const UNIT=/^(kg|g|gm|gms|ml|l|lt|ltr|litre|litres|liter|pc|pcs|pack|pk|s)$/i;
 const SKIP=/\b(sub ?total|total|vat|tax|change|cash|balance|due|tendered|date|time|tel|phone|invoice|receipt|thank|till|cashier|qty|quantity|description|price|amount|page|bp|tin|discount)\b/i;
 function numOf(t){t=t.replace(/^[$]|^(usd|us\$|zwg|zig)/i,'');if(/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(t))t=t.replace(/,/g,'');else if(/^\d+,\d{1,2}$/.test(t))t=t.replace(',','.');return /^\d+(\.\d+)?$/.test(t)?parseFloat(t):null}
+const numFix=t=>/\d/.test(t)&&/^[\dOoSlIB.,]+$/.test(t)&&(t.match(/\d/g)||[]).length*2>=t.length?t.replace(/[Oo]/g,'0').replace(/S/g,'5').replace(/[lI]/g,'1').replace(/B/g,'8'):t;
+// The numbers a token could be. Photos often lose the decimal point, so 250 may be 2.50.
+// Blurry photos also mix up 0 with 6, 8 or 9. Each guess costs a little, so the plain reading wins when it fits.
+function cands(v,dot,dots){
+  const lost=!dot&&Number.isInteger(v)&&v>=100,o=[[v,lost&&dots?1.5:0]];if(lost)o.push([v/100,dots?0:1]);
+  const s=String(v);for(const d of '689'){let i=s.indexOf(d);while(i>=0){const w=parseFloat(s.slice(0,i)+'0'+s.slice(i+1));if(w>0)o.push([w,2]);i=s.indexOf(d,i+1)}if(s.split(d).length>2)o.push([parseFloat(s.split(d).join('0')),2.5])}
+  return o;
+}
+function solve(N,dots){
+  let best=null;
+  for(let k=N.length-1;k>=2;k--)for(let i=0;i<k;i++)for(let j=0;j<k;j++){if(i===j)continue;
+    if(!Number.isInteger(N[i].v))continue;
+    for(const [q,cq] of cands(N[i].v,true))for(const [p,cp] of cands(N[j].v,N[j].dot,dots))for(const [t,ct] of cands(N[k].v,N[k].dot,dots)){
+      if(q<1||q>9999||!(p>0&&t>0)||Math.abs(q*p-t)>Math.max(.015,t*.003))continue;
+      const sc=(k===N.length-1?4:0)-cq-cp-ct+(i<j?1:0)-(q>=1000?2:0);
+      if(!best||sc>best.sc)best={sc,q,t};
+    }}
+  if(best)return best;
+  if(N.length>=2){const p=N[N.length-2],t=N[N.length-1],r=t.v/p.v;if(p.dot&&t.dot&&p.v>0&&!N.slice(0,-2).some(n=>Number.isInteger(n.v)&&n.v>0&&n.v<1000)&&r>=1.5&&r<10000&&Math.abs(r-Math.round(r))<=Math.round(r)*.015)return{q:Math.round(r),t:t.v}} // no clear quantity: total ÷ price
+  if(N.length>=2){const t=N[N.length-1],r=N.slice(0,-1);const q=r.find(n=>Number.isInteger(n.v)&&n.v>0&&n.v<1000);
+    if(q){let tv=t.v;if(!t.dot&&dots&&Number.isInteger(tv)&&tv>=100)tv/=100;return{q:q.v,t:tv}}
+    const [a,b]=N.slice(-2);if(a.v>0&&Number.isInteger(r2(b.v/a.v))&&b.v/a.v<10000)return{q:Math.round(b.v/a.v),t:b.v};return{q:a.v,t:b.v}}
+  if(N.length===1)return{q:'',t:N[0].v};
+  return{q:'',t:''};
+}
 function readList(text,mode){
   const out=[];readList.sup='';
+  const dots=(String(text).match(/\d\.\d\d\b/g)||[]).length>=2;
+  let pend=null;
   for(const raw of String(text).split(/\n/)){
-    const line=raw.replace(/[|_]+/g,' ').replace(/\s+/g,' ').trim();if(line.length<2)continue;
-    const tk=line.split(' ');const nm=[],nums=[];
+    const line=raw.replace(/[|_\[\]{}()!‘’“”"`~¢©®]+/g,' ').replace(/\s+/g,' ').trim();if(line.length<2)continue;let rawL=line;
+    const tk=line.split(' ').map(t=>numFix(t.replace(/^[,;:]+|[,;:.]+$/g,'')));const nm=[],nums=[];
     for(let i=0;i<tk.length;i++){
-      let t=tk[i];
-      const m=t.match(/^(\d+)[xX*]$/);if(m&&!nums.length){nums.push(+m[1]);continue}
-      if(/^[xX*@=]$/.test(t))continue;
+      let t=tk[i];if(!t)continue;
+      const m=t.match(/^(\d+)[xX*]+$/);if(m){nums.push({v:+m[1],dot:false});continue}
+      if(/^[xX*@=:;.,'-]+$/.test(t))continue;
       const v=numOf(t);
-      if(v!=null){if(tk[i+1]&&UNIT.test(tk[i+1])){nm.push(t+tk[i+1]);i++;continue}nums.push(v);continue}
-      if(/^\d+(\.\d+)?(kg|g|ml|l|lt|ltr)$/i.test(t)){nm.push(t);continue}
+      if(v!=null){if(tk[i+1]&&UNIT.test(tk[i+1])&&!nums.length&&nm.length){nm.push(t+tk[i+1]);i++;continue}nums.push({v,dot:/[.,]\d/.test(t)});continue}
+      if(/^\d+(\.\d+)?(kg|g|ml|l|lt|ltr|s)$/i.test(t)){nm.push(t);continue}
+      if(nums.length&&nm.length&&t.length<=2)continue; // stray marks between the name and the numbers
       nm.push(t);
     }
-    const name=nm.join(' ').replace(/^[-–•*.:,\s]+|[-–:,\s]+$/g,'');
-    if(!/[a-z]{2}/i.test(name))continue;
-    const sk=(name.match(new RegExp(SKIP.source,'gi'))||[]).length;
-    if(sk>=2||(sk&&name.split(' ').length<=3))continue;
-    if(mode==='buy'&&!nums.length){if(!out.length&&!readList.sup)readList.sup=name;continue}
+    while(nm.length>1&&nm[nm.length-1].length<=2&&!/\d/.test(nm[nm.length-1]))nm.pop();
+    while(nm.length>1&&nm[0].length<=1)nm.shift();
+    let name=nm.join(' ').replace(/^[-–•*.:,\s]+|[-–:,\s]+$/g,'');
+    if(mode==='buy'&&dots&&nums.length===1&&!nums[0].dot&&/[a-z]{2}/i.test(name)&&tk[tk.length-1]===String(nums[0].v)){name+=' '+nums[0].v;nums.length=0} // "CEREVITA 500G" read as 5006
+    const hasName=/[a-z]{2}/i.test(name);
+    if(!hasName){
+      // a till slip puts the item name on one line and "10 x 2.50  25.00" on the next
+      if(pend&&nums.length){name=pend;pend=null;rawL=name+'  '+line}else continue;
+    }else{
+      const sk=(name.match(new RegExp(SKIP.source,'gi'))||[]).length;
+      if(sk>=2||(sk&&name.split(' ').length<=3)){pend=null;continue}
+      if(mode==='buy'&&!nums.length){if(pend&&!out.length&&!readList.sup)readList.sup=pend;pend=name;continue}
+      pend=null;
+    }
     let qty='',total='';
-    if(mode==='order'){const q=nums.find(n=>Number.isInteger(n)&&n>0&&n<10000);qty=q||1}
-    else if(nums.length>=3){
-      const last=nums[nums.length-1],rest=nums.slice(0,-1);let hit=null;
-      for(let i=0;i<rest.length&&!hit;i++)for(let j=0;j<rest.length;j++){if(i===j)continue;const a=rest[i],b=rest[j];if(Number.isInteger(a)&&a>0&&Math.abs(a*b-last)<=Math.max(.05,last*.02)){hit=a;break}}
-      qty=hit||(Number.isInteger(rest[0])?rest[0]:'');total=last;
-    }else if(nums.length===2){
-      const [a,b]=nums;
-      if(Number.isInteger(a)&&a>0&&a<10000&&(!Number.isInteger(b)||b>=a)){qty=a;total=b}
-      else if(a>0&&Number.isInteger(r2(b/a))&&b/a<10000){qty=Math.round(b/a);total=b}
-      else{qty=a;total=b}
-    }else if(nums.length===1)total=nums[0];
-    out.push({raw:line,name,n:nums.length,qty:qty===''?'':String(qty),total:total===''?'':String(total)});
+    if(mode==='order'){const q=nums.find(n=>Number.isInteger(n.v)&&n.v>0&&n.v<10000);qty=q?q.v:1}
+    else{const s=solve(nums,dots);qty=s.q;total=s.t===''?'':r2(s.t)}
+    out.push({raw:rawL,name,n:nums.length,qty:qty===''?'':String(qty),total:total===''?'':String(total)});
   }
+  if(mode==='buy'&&!out.length&&pend&&!readList.sup)readList.sup=pend;
   return out;
 }
 function bigr(s){s=' '+s+' ';const m=new Map();for(let i=0;i<s.length-1;i++){const g=s.slice(i,i+2);m.set(g,(m.get(g)||0)+1)}return m}
