@@ -1274,6 +1274,28 @@ function mvAskSheet(){
 }
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')mvMovedCheck()});
 
+/* ---------- new shop notice for Jerry ----------
+   Once a day each real shop sends its name, phone and a few counts to Jerry's list.
+   It is locked with Jerry's public key, so only Jerry's private link (new-shops.html) can read it. */
+const NS_SID='shopbook-new-shops-list-01',NS_PUB={kty:'EC',crv:'P-256',x:'YK_7UoQg3YL2RFYJHs3Ydz3boAbLraqF1XbRkWAd9rU',y:'BkLPm1Lggp5smp16GsLYWtup7uZs0lZGyG8Idn7F-34'};
+const b64=a=>btoa(String.fromCharCode(...new Uint8Array(a)));
+function nsSend(){
+  if(!realShop()||!fbCfg()||!window.crypto||!crypto.subtle)return;
+  const day=new Date().toDateString();if(S.ns===day)return;
+  const info={shop:S.shop,phone:S.phone||'',code:S.code,started:S.trialStart||0,seen:Date.now(),items:S.products.length,sales:S.sales.length,
+    plan:plan(),paid:lic().paid,paidUntil:S.paidUntil||0,unlocks:S.unlocks||0,phones:shared()?devList().length||1:1,iphone:isIOS,icon:isApp()};
+  (async()=>{
+    const pub=await crypto.subtle.importKey('jwk',NS_PUB,{name:'ECDH',namedCurve:'P-256'},false,[]);
+    const eph=await crypto.subtle.generateKey({name:'ECDH',namedCurve:'P-256'},true,['deriveKey']);
+    const key=await crypto.subtle.deriveKey({name:'ECDH',public:pub},eph.privateKey,{name:'AES-GCM',length:256},false,['encrypt']);
+    const iv=crypto.getRandomValues(new Uint8Array(12));
+    const c=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(JSON.stringify(info)));
+    const e=await crypto.subtle.exportKey('raw',eph.publicKey);
+    await fbLoad();await SBSync.push(NS_SID,'ns',[{k:'ns',id:S.code,d:JSON.stringify({e:b64(e),iv:b64(iv),c:b64(c)})}]);
+    S.ns=day;try{localStorage.setItem(K,JSON.stringify(S))}catch(x){}
+  })().catch(()=>{});
+}
+
 /* ---------- actions ---------- */
 const A={
   home:()=>homeSheet(),
@@ -1346,7 +1368,7 @@ const A={
   suDone:()=>{const {out}=parseBulk(($('#bk')||{}).value||'');su.items.push(...out);const now=Date.now();
     S.products=su.items.map(([name,price,cost,svc,qty])=>({id:uid(),name,price:r2(num(price)),cost:r2(num(cost)),qty:svc?0:Math.round(num(qty)),low:svc?0:3,svc:!!svc}));
     S.moves=S.products.filter(p=>p.qty).map(p=>({t:now,id:p.id,d:p.qty,why:'start'}));
-    Object.assign(S,{sales:[],sms:[],people:[],exp:[],sample:false,setup:true});S.trialStart=S.trialStart||now;cart={};X={};save();mvAuto();tab='sell';render();scrollTo(0,0);
+    Object.assign(S,{sales:[],sms:[],people:[],exp:[],sample:false,setup:true});S.trialStart=S.trialStart||now;cart={};X={};save();mvAuto();setTimeout(nsSend,1500);tab='sell';render();scrollTo(0,0);
     sheet(`<h2>You're ready</h2><p>${esc(S.shop)} is set up with ${S.products.length} item${S.products.length===1?'':'s'}.</p><p>Tap items to sell, then tap <b>Pay</b>. Check EcoCash and InnBucks messages on <b>Payments</b>, and see your money on <b>Today</b>.</p><p class="mut">Tip: send yourself a backup now and then from Today, then Shop settings.</p><div class="btns"><button class="pri" data-a="close">Start selling</button></div>`)},
   bulk:()=>sheet(`<h2>Add many items</h2>${bulkForm()}<div class="btns"><button data-a="close">Back</button><button class="pri" data-a="bulkSave">Add items</button></div>`),
   bulkSave:()=>{const {out,bad}=parseBulk($('#bk').value);if(!out.length)return msg('Nothing to add. Use: name, price, how many');const now=Date.now();
@@ -1501,7 +1523,7 @@ document.addEventListener('input',e=>{const id=e.target.id;
   if(e.target.classList.contains('rl')&&e.target.tagName==='INPUT')rd.lines[+e.target.dataset.k][e.target.dataset.f]=e.target.value;
   if(id==='rt'&&$('#rtx')){const r=num(e.target.value);$('#rtx').textContent=r>0?`So $1.00 = ${zg(r)}, $5.00 = ${zg(5*r)}`:''}
   if(id==='oa'){const a=num(e.target.value);$('#oz').textContent=a?zig(a):''}});
-render();joinCheck();mvCheck();syncStart();
+render();joinCheck();mvCheck();syncStart();setTimeout(nsSend,4000);
 window.addEventListener('hashchange',joinCheck);
 try{if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')&&!/claude/.test(location.hostname))navigator.serviceWorker.register('sw.js');if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
 }
