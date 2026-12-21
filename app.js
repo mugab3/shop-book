@@ -1191,6 +1191,11 @@ const mvSid=c=>'mv'+c+'shopbookmove';
 const MVCH=400000,MVMAX=14*DAY;
 let mvT=null;
 function mvActive(){return isIOS&&!isApp()&&!!S.mv&&!!S.mv.code&&!S.mv.done}
+function mvNewCode(){let c='';for(const x of crypto.getRandomValues(new Uint8Array(6)))c+=AL[x%AL.length];S.mv={code:c,t:Date.now()};try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}}
+// Done by itself: once a shop is set up in iPhone Safari, keep a copy ready so Add to Home Screen just works.
+function mvAuto(force){if(!isIOS||isApp()||!realShop()||!fbCfg()||(S.mv&&S.mv.done))return;
+  if(!S.mv||!S.mv.code||Date.now()-num(S.mv.t)>MVMAX-DAY)mvNewCode();
+  mvManifest();if(force||!S.mv.up||Date.now()-S.mv.up>60000)mvUp().catch(()=>{})}
 function mvManifest(){if(!mvActive())return;const l=document.querySelector('link[rel=manifest]');if(l)l.href='manifest.webmanifest?move='+S.mv.code}
 function mvUp(){
   if(!S.mv||!S.mv.code||S.mv.done)return Promise.resolve();
@@ -1198,7 +1203,7 @@ function mvUp(){
   const recs=[{k:'mv',id:'0',d:JSON.stringify({n:ch.length,t:Date.now(),shop:S.shop})},...ch.map((x,i)=>({k:'mv',id:String(i+1),d:x}))];
   return fbLoad().then(()=>SBSync.push(mvSid(mv.code),'safari',recs)).then(()=>{S.mv.up=Date.now();try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}});
 }
-function mvSoon(){if(!mvActive())return;clearTimeout(mvT);mvT=setTimeout(()=>mvUp().catch(()=>{}),2500)}
+function mvSoon(){if(!isIOS||isApp()||!realShop()||(S.mv&&S.mv.done))return;clearTimeout(mvT);mvT=setTimeout(()=>mvAuto(true),Math.max(3000,30000-(Date.now()-((S.mv&&S.mv.up)||0))))}
 function mvRead(code){
   return fbLoad().then(()=>SBSync.pull(mvSid(code))).then(({recs})=>{
     const m={};for(const r of recs)if(r.k==='mv')m[r.id]=r.d;
@@ -1235,7 +1240,7 @@ function mvCheck(){
   const m=location.search.match(/[?&]move=([A-Za-z0-9]{6})/);
   if(m){history.replaceState(null,'',location.pathname+location.hash);let done='';try{done=localStorage.getItem('sb.mvd')||''}catch(e){}
     if(!realShop()&&done!==m[1].toUpperCase()&&fbCfg())mvTake(m[1],true);return}
-  mvManifest();mvMovedCheck();
+  mvAuto();mvMovedCheck();
 }
 function mvMovedCheck(){
   if(!mvActive()||!fbCfg())return;
@@ -1247,12 +1252,12 @@ function homeBar(){
   b.hidden=!show;if(!show)return;
   b.className=S.mv&&S.mv.done?'moved':'';
   b.textContent=S.mv&&S.mv.done?'Your shop now lives in the Shop book icon on your home screen. Use it there, so all your sales stay in one place.':
-    S.mv&&S.mv.code?'Ready for your home screen. Tap Share, then Add to Home Screen. Tap here for help ›':'Want Shop book on your home screen? Tap here first, so your shop goes with it ›';
+    'Put Shop book on your home screen: tap Share, then Add to Home Screen. Your shop goes with it. Help ›';
 }
 function homeSheet(){
   if(!fbCfg())return sheet(`<h2>Home screen</h2><p>Before adding Shop book to your home screen, send yourself a backup from Today, then Shop settings. Then paste it into the home screen app.</p><div class="btns"><button class="pri" data-a="close">OK</button></div>`);
   if(S.mv&&S.mv.done)return sheet(`<h2>Your shop has moved</h2><p>Your shop is now in the <b>Shop book</b> icon on your home screen. Close Safari and open it from there.</p><div class="btns"><button class="pri" data-a="close">OK</button></div>`);
-  if(!S.mv||!S.mv.code||Date.now()-num(S.mv.t)>MVMAX-DAY){let c='';for(const x of crypto.getRandomValues(new Uint8Array(6)))c+=AL[x%AL.length];S.mv={code:c,t:Date.now()};try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}}
+  if(!S.mv||!S.mv.code||Date.now()-num(S.mv.t)>MVMAX-DAY)mvNewCode();
   const c=S.mv.code;try{navigator.clipboard.writeText(c).catch(()=>{})}catch(e){}
   mvManifest();
   sheet(`<h2>Put Shop book on your home screen</h2><p id="hmsg">Getting your shop ready to go with it…</p>
@@ -1264,7 +1269,7 @@ function homeSheet(){
 }
 function mvAskSheet(){
   sheet(`<h2>Bring your shop from Safari</h2><p>In Safari, open Shop book and tap the blue bar at the top. It shows a code. Type it here.</p>
-  <label for="mvc">Code</label><input id="mvc" autocomplete="off" autocapitalize="characters" maxlength="8" style="font-size:22px;letter-spacing:3px;text-transform:uppercase">
+  <label for="mvc">Code</label><input id="mvc" autocomplete="off" autocapitalize="characters" maxlength="8" style="font-size:22px;letter-spacing:3px;text-transform:uppercase"><div class="btns"><button data-a="mvPaste">Paste the code</button></div>
   <p class="low" id="err"></p><div class="btns"><button data-a="close">Back</button><button class="pri" data-a="mvGo">Bring my shop</button></div>`);
 }
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')mvMovedCheck()});
@@ -1274,6 +1279,7 @@ const A={
   home:()=>homeSheet(),
   mvAsk:()=>mvAskSheet(),
   mvGo:()=>mvTake(($('#mvc')||{}).value,false),
+  mvPaste:()=>{try{navigator.clipboard.readText().then(t=>{const v=String(t||'').toUpperCase().replace(/[^A-Z0-9]/g,'');if(v.length===6){$('#mvc').value=v;mvTake(v,false)}else msg('No code found. Type it instead.')},()=>msg('Could not paste. Type the code instead.'))}catch(e){msg('Could not paste. Type the code instead.')}},
   tab:i=>{tab=i;q='';close();render();scrollTo(0,0)},
   close,
   add:i=>{if(!prod(i))return;cart[i]=(cart[i]||0)+1;render()},
@@ -1340,7 +1346,7 @@ const A={
   suDone:()=>{const {out}=parseBulk(($('#bk')||{}).value||'');su.items.push(...out);const now=Date.now();
     S.products=su.items.map(([name,price,cost,svc,qty])=>({id:uid(),name,price:r2(num(price)),cost:r2(num(cost)),qty:svc?0:Math.round(num(qty)),low:svc?0:3,svc:!!svc}));
     S.moves=S.products.filter(p=>p.qty).map(p=>({t:now,id:p.id,d:p.qty,why:'start'}));
-    Object.assign(S,{sales:[],sms:[],people:[],exp:[],sample:false,setup:true});S.trialStart=S.trialStart||now;cart={};X={};save();tab='sell';render();scrollTo(0,0);
+    Object.assign(S,{sales:[],sms:[],people:[],exp:[],sample:false,setup:true});S.trialStart=S.trialStart||now;cart={};X={};save();mvAuto();tab='sell';render();scrollTo(0,0);
     sheet(`<h2>You're ready</h2><p>${esc(S.shop)} is set up with ${S.products.length} item${S.products.length===1?'':'s'}.</p><p>Tap items to sell, then tap <b>Pay</b>. Check EcoCash and InnBucks messages on <b>Payments</b>, and see your money on <b>Today</b>.</p><p class="mut">Tip: send yourself a backup now and then from Today, then Shop settings.</p><div class="btns"><button class="pri" data-a="close">Start selling</button></div>`)},
   bulk:()=>sheet(`<h2>Add many items</h2>${bulkForm()}<div class="btns"><button data-a="close">Back</button><button class="pri" data-a="bulkSave">Add items</button></div>`),
   bulkSave:()=>{const {out,bad}=parseBulk($('#bk').value);if(!out.length)return msg('Nothing to add. Use: name, price, how many');const now=Date.now();
