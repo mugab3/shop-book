@@ -102,7 +102,7 @@ function fix(){
   S.v=2;
 }
 fix();try{if(S.setup)localStorage.setItem(K,JSON.stringify(S))}catch(e){}
-const save=()=>{try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}if(typeof syncSoon==='function')syncSoon()};
+const save=()=>{try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}if(typeof syncSoon==='function')syncSoon();if(typeof mvSoon==='function')mvSoon()};
 
 const usd=n=>(r2(n)<0?'−$':'$')+Math.abs(r2(n)).toFixed(2);
 const zg=n=>'ZiG '+r2(n).toFixed(2);
@@ -388,7 +388,8 @@ function vSetup(){
     <label for="u3">Today's rate: how many ZiG for 1 US$?</label><input id="u3" inputmode="decimal" value="${S.rate}">
     <p class="low" id="err"></p>
     <div class="btns"><button class="pri" data-a="su1">Next</button></div>
-    ${S.sample?'<p class="mut" style="margin-top:18px">Just looking? <button data-a="suDemo" style="min-height:36px">Try the demo shop first</button></p>':''}`;
+    ${S.sample?'<p class="mut" style="margin-top:18px">Just looking? <button data-a="suDemo" style="min-height:36px">Try the demo shop first</button></p>':''}
+    ${isIOS&&fbCfg()?'<p class="mut" style="margin-top:18px">Already made your shop in Safari? <button data-a="mvAsk" style="min-height:36px">Bring it here</button></p>':''}`;
   if(su.step===2)return `<h2>What do you sell?</h2><p>Pick the closest one. We'll fill in common items to save typing, and you fix the prices.</p>
     <div class="grid">${Object.entries(PACKS).map(([k,[n,l]])=>`<button class="prod" data-a="su2" data-i="${k}"><b>${esc(n)}</b><span class="mut">${l.length?l.length+' starter items':'Start with no items'}</span></button>`).join('')}</div>
     <div class="btns"><button data-a="suBack">Back</button></div>`;
@@ -416,7 +417,7 @@ function render(){
   $('#v').innerHTML=V[tab]();
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.i===tab||(tab==='books'&&b.dataset.i==='today')));
   $('#nav').hidden=tab==='setup';
-  drawBar();
+  drawBar();homeBar();
   const L=lic(),b=$('#lic');
   if(tab==='setup'||L.st==='ok'){b.hidden=true}else{b.hidden=false;b.className=L.st;
     b.textContent=L.st==='soon'?`${L.paid?'Paid time':'Free trial'}: ${L.d} day${L.d>1?'s':''} left. Tap to pay ›`:L.st==='grace'?`Your time is up. Selling stops in ${L.d+7} day${L.d+7>1?'s':''}. Tap to pay ›`:'Selling is paused until you pay. Your records are safe. Tap to pay ›'}
@@ -1178,9 +1179,101 @@ function joinCheck(){
   }).catch(e=>{$('#jmsg').textContent='No internet. Connect to the internet and open the link again.'});
 }
 let joinSid='';
+/* ---------- moving the shop from Safari to the home screen icon ----------
+   On iPhone, the home screen icon keeps its own separate storage, so a shop made in Safari
+   would start empty there. Safari puts a copy online under a short code; the home screen
+   copy picks it up (by itself through its start link, or by typing the code), then the
+   online copy is cleared. */
+const isIOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const isApp=()=>navigator.standalone===true||!!(window.matchMedia&&matchMedia('(display-mode: standalone)').matches);
+const realShop=()=>!!(S.setup&&!S.sample);
+const mvSid=c=>'mv'+c+'shopbookmove';
+const MVCH=400000,MVMAX=14*DAY;
+let mvT=null;
+function mvActive(){return isIOS&&!isApp()&&!!S.mv&&!!S.mv.code&&!S.mv.done}
+function mvManifest(){if(!mvActive())return;const l=document.querySelector('link[rel=manifest]');if(l)l.href='manifest.webmanifest?move='+S.mv.code}
+function mvUp(){
+  if(!S.mv||!S.mv.code||S.mv.done)return Promise.resolve();
+  const {mv,sync,...rest}=S;const d=JSON.stringify(rest),ch=[];for(let i=0;i<d.length;i+=MVCH)ch.push(d.slice(i,i+MVCH));
+  const recs=[{k:'mv',id:'0',d:JSON.stringify({n:ch.length,t:Date.now(),shop:S.shop})},...ch.map((x,i)=>({k:'mv',id:String(i+1),d:x}))];
+  return fbLoad().then(()=>SBSync.push(mvSid(mv.code),'safari',recs)).then(()=>{S.mv.up=Date.now();try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}});
+}
+function mvSoon(){if(!mvActive())return;clearTimeout(mvT);mvT=setTimeout(()=>mvUp().catch(()=>{}),2500)}
+function mvRead(code){
+  return fbLoad().then(()=>SBSync.pull(mvSid(code))).then(({recs})=>{
+    const m={};for(const r of recs)if(r.k==='mv')m[r.id]=r.d;
+    let h=null;try{h=JSON.parse(m['0'])}catch(e){}
+    if(!isObj(h))return{none:true};if(h.moved)return{moved:true};
+    if(Date.now()-num(h.t)>MVMAX)return{none:true};
+    let t='';for(let i=1;i<=num(h.n);i++){if(typeof m[String(i)]!=='string')return{none:true};t+=m[String(i)]}
+    let d=null;try{d=clean(JSON.parse(t))}catch(e){}
+    const parts={};for(const id of Object.keys(m))if(id!=='0')parts[id]=1;
+    return isObj(d)&&Array.isArray(d.products)?{d,parts}:{none:true};
+  });
+}
+function mvTake(code,auto){
+  code=String(code||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+  if(code.length!==6){if(!auto)msg('Type the 6 letters and numbers shown in Safari.');return}
+  sheet(`<h2>Bringing your shop</h2><p id="jmsg">Getting your shop from Safari…</p><p class="low" id="err"></p><div class="btns" id="jb"></div>`);
+  mvRead(code).then(r=>{
+    if(r.d){
+      const d=r.d,old=S;S=d;delete S.mv;delete S.sync;
+      S.unlocks=Math.max(num(d.unlocks)||0,old.unlocks||0);try{localStorage.setItem('sb.u',String(S.unlocks))}catch(e){}
+      S.trialStart=Math.min(num(d.trialStart)||Date.now(),old.trialStart||Date.now());
+      fix();save();cart={};X={};su.step=1;tab='sell';render();scrollTo(0,0);
+      try{localStorage.setItem('sb.mvd',code)}catch(e){}
+      const sid=mvSid(code),wipe=Object.keys(r.parts||{}).map(id=>({k:'mv',id,d:''}));
+      SBSync.push(sid,'app',[{k:'mv',id:'0',d:JSON.stringify({moved:1,t:Date.now()})},...wipe]).catch(()=>{});
+      return sheet(`<h2>Your shop is here</h2><p><b>${esc(S.shop)}</b> came across with ${S.products.length} item${S.products.length===1?'':'s'} and ${S.sales.length} sale${S.sales.length===1?'':'s'}.</p><p>From now on, open Shop book from this icon on your home screen.</p><div class="btns"><button class="pri" data-a="close">Start selling</button></div>`);
+    }
+    if(auto&&r.none)return close();
+    $('#jmsg').textContent=r.moved?'This shop has already been brought to the home screen. Open Shop book from the icon there.':'No shop found with that code. Check the code in Safari and try again.';
+    $('#jb').innerHTML='<button data-a="close">Close</button>'+(r.moved?'':'<button class="pri" data-a="mvAsk">Try again</button>');
+  }).catch(()=>{$('#jmsg').textContent='No internet. Connect to the internet and try again.';$('#jb').innerHTML='<button data-a="close">Close</button><button class="pri" data-a="mvAsk">Try again</button>'});
+}
+function mvCheck(){
+  const m=location.search.match(/[?&]move=([A-Za-z0-9]{6})/);
+  if(m){history.replaceState(null,'',location.pathname+location.hash);let done='';try{done=localStorage.getItem('sb.mvd')||''}catch(e){}
+    if(!realShop()&&done!==m[1].toUpperCase()&&fbCfg())mvTake(m[1],true);return}
+  mvManifest();mvMovedCheck();
+}
+function mvMovedCheck(){
+  if(!mvActive()||!fbCfg())return;
+  mvRead(S.mv.code).then(r=>{if(r.moved){S.mv.done=true;try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}render()}}).catch(()=>{});
+}
+function homeBar(){
+  const b=$('#home');if(!b)return;
+  const show=isIOS&&!isApp()&&realShop()&&tab!=='setup';
+  b.hidden=!show;if(!show)return;
+  b.className=S.mv&&S.mv.done?'moved':'';
+  b.textContent=S.mv&&S.mv.done?'Your shop now lives in the Shop book icon on your home screen. Use it there, so all your sales stay in one place.':
+    S.mv&&S.mv.code?'Ready for your home screen. Tap Share, then Add to Home Screen. Tap here for help ›':'Want Shop book on your home screen? Tap here first, so your shop goes with it ›';
+}
+function homeSheet(){
+  if(!fbCfg())return sheet(`<h2>Home screen</h2><p>Before adding Shop book to your home screen, send yourself a backup from Today, then Shop settings. Then paste it into the home screen app.</p><div class="btns"><button class="pri" data-a="close">OK</button></div>`);
+  if(S.mv&&S.mv.done)return sheet(`<h2>Your shop has moved</h2><p>Your shop is now in the <b>Shop book</b> icon on your home screen. Close Safari and open it from there.</p><div class="btns"><button class="pri" data-a="close">OK</button></div>`);
+  if(!S.mv||!S.mv.code||Date.now()-num(S.mv.t)>MVMAX-DAY){let c='';for(const x of crypto.getRandomValues(new Uint8Array(6)))c+=AL[x%AL.length];S.mv={code:c,t:Date.now()};try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}}
+  const c=S.mv.code;try{navigator.clipboard.writeText(c).catch(()=>{})}catch(e){}
+  mvManifest();
+  sheet(`<h2>Put Shop book on your home screen</h2><p id="hmsg">Getting your shop ready to go with it…</p>
+  <div id="hsteps" hidden><ol style="padding-left:20px;margin:8px 0"><li>Tap the <b>Share</b> button in Safari (the square with an arrow going up).</li><li>Scroll down and tap <b>Add to Home Screen</b>, then tap <b>Add</b>.</li><li>Open <b>Shop book</b> from your home screen. Your shop will be there.</li></ol>
+  <div class="note">If it asks for a code, type <b style="font-size:20px;letter-spacing:2px">${esc(c)}</b></div></div>
+  <p class="low" id="err"></p><div class="btns"><button class="pri" data-a="close">OK</button></div>`);
+  mvUp().then(()=>{const m=$('#hmsg');if(m)m.textContent='Your shop is ready to go. Now:';const s=$('#hsteps');if(s)s.hidden=false;homeBar()},
+    ()=>{const m=$('#hmsg');if(m)m.innerHTML='<span class="low">No internet. Connect to the internet, then tap the bar again.</span>'});
+}
+function mvAskSheet(){
+  sheet(`<h2>Bring your shop from Safari</h2><p>In Safari, open Shop book and tap the blue bar at the top. It shows a code. Type it here.</p>
+  <label for="mvc">Code</label><input id="mvc" autocomplete="off" autocapitalize="characters" maxlength="8" style="font-size:22px;letter-spacing:3px;text-transform:uppercase">
+  <p class="low" id="err"></p><div class="btns"><button data-a="close">Back</button><button class="pri" data-a="mvGo">Bring my shop</button></div>`);
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')mvMovedCheck()});
 
 /* ---------- actions ---------- */
 const A={
+  home:()=>homeSheet(),
+  mvAsk:()=>mvAskSheet(),
+  mvGo:()=>mvTake(($('#mvc')||{}).value,false),
   tab:i=>{tab=i;q='';close();render();scrollTo(0,0)},
   close,
   add:i=>{if(!prod(i))return;cart[i]=(cart[i]||0)+1;render()},
@@ -1402,7 +1495,7 @@ document.addEventListener('input',e=>{const id=e.target.id;
   if(e.target.classList.contains('rl')&&e.target.tagName==='INPUT')rd.lines[+e.target.dataset.k][e.target.dataset.f]=e.target.value;
   if(id==='rt'&&$('#rtx')){const r=num(e.target.value);$('#rtx').textContent=r>0?`So $1.00 = ${zg(r)}, $5.00 = ${zg(5*r)}`:''}
   if(id==='oa'){const a=num(e.target.value);$('#oz').textContent=a?zig(a):''}});
-render();joinCheck();syncStart();
+render();joinCheck();mvCheck();syncStart();
 window.addEventListener('hashchange',joinCheck);
 try{if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')&&!/claude/.test(location.hostname))navigator.serviceWorker.register('sw.js');if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
 }
