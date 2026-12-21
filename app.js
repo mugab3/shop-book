@@ -93,7 +93,7 @@ function fix(){
   S.tax=Object.assign({vat:15.5,wht:5,inc:0,fix:0},S.tax||{});
   S.staff=S.staff||[];S.mgr=isObj(S.mgr)?S.mgr:{pin:''};S.alias=isObj(S.alias)?S.alias:{};
   for(const k of ['sales','moves','sms','people','exp','products','buys','quotes','staff'])S[k]=S[k].filter(isObj);
-  for(const p of S.products){p.name=String(p.name??'');for(const f of ['price','cost','qty','low'])if(f in p)p[f]=num(p[f])}
+  for(const p of S.products){p.name=String(p.name??'');if(p.bc!=null)p.bc=bcClean(p.bc);for(const f of ['price','cost','qty','low'])if(f in p)p[f]=num(p[f])}
   S.mgr.pin=hashPin(S.mgr.pin);for(const st of S.staff)st.pin=hashPin(st.pin);
   S.unlocks=Math.max(num(S.unlocks)||0,unlockMark());S.paidUntil=S.unlocks>0?Math.min(num(S.paidUntil)||0,Date.now()+Math.min(MAXAHEAD,S.unlocks*370*DAY)):0;
   if(S.trialStart>Date.now())S.trialStart=Date.now();
@@ -130,7 +130,7 @@ function inPeriod(t,days){if(days===1)return sameDay(t);const d=new Date();d.set
 
 /* ---------- pop-up panel ---------- */
 function sheet(html){const s=$('#sheet');s.innerHTML='<div class="bk" data-a="close"></div><div class="pn" role="dialog" aria-modal="true">'+html+'</div>';s.hidden=false;const f=s.querySelector('[autofocus]');if(f)f.focus()}
-function close(){$('#sheet').hidden=true;$('#sheet').innerHTML='';if(typeof pendingDraw!=='undefined'&&pendingDraw){pendingDraw=false;render()}}
+function close(){if(typeof scnStop==='function')scnStop();$('#sheet').hidden=true;$('#sheet').innerHTML='';if(typeof pendingDraw!=='undefined'&&pendingDraw){pendingDraw=false;render()}}
 function msg(t){const e=$('#err');if(e)e.textContent=t}
 
 /* ---------- Sell ---------- */
@@ -140,7 +140,7 @@ function vSell(){
   return `<h2>Sell</h2>
   ${S.mgr.pin&&curRole()!=='owner'&&S.staff.length?`<div class="duty"><span>Selling now: <b>${d?esc(d.name):'nobody chosen'}</b>${bigPlan()?' · '+RN[curRole()]:''}</span><button data-a="duty" class="${d?'':'pri'}">${d?'Change':'Choose name'}</button></div>`:''}
   ${isMgr()&&S.setup&&rateAge()>=2?`<div class="note">The rate was last changed ${rateAge()} days ago. Is 1 US$ still ${S.rate} ZiG? <button data-a="rate" style="min-height:34px;font-size:14px">Change rate</button></div>`:''}
-  <div class="btns" style="margin:0 0 10px"><input id="q" type="search" placeholder="Search items" value="${esc(q)}" aria-label="Search items" style="flex:2"><button data-a="other">+ Other amount</button></div>
+  <div class="btns" style="margin:0 0 10px"><input id="q" type="search" placeholder="Search items" value="${esc(q)}" aria-label="Search items" style="flex:2"><button data-a="scanSell">📷 Scan</button><button data-a="other">+ Other</button></div>
   <button data-a="order" style="width:100%;margin:0 0 10px">Big order? Photo or paste the list</button>
   ${S.sample?'<p class="mut">These are sample items. Change them in Stock.</p>':''}
   <div class="grid">${list.map(p=>`<button class="prod ${cart[p.id]?'on':''}" data-a="add" data-i="${p.id}">
@@ -164,6 +164,7 @@ function vStock(){
   if(!M_)return `<h2>Stock</h2>
   <div class="big"><div><span class="mut">Items running low</span><b class="${low.length?'low':''}">${low.length}</b></div><div><span class="mut">Damaged or lost, last 7 days</span><b class="${lw.length?'low':''}">${lw.length}</b><span class="mut">time${lw.length===1?'':'s'}</span></div></div>
   ${low.length?`<a class="wa" style="margin-top:10px" href="https://wa.me/?text=${encodeURIComponent(restockText(low))}" target="_blank" rel="noopener">Send restock list on WhatsApp (${low.length} item${low.length>1?'s':''})</a>`:''}
+  <button data-a="scanFind" style="width:100%;margin-top:10px">📷 Scan a barcode to find an item</button>
   <p class="mut">Tap an item to count it, add new stock that arrived, or record damaged or lost stock.</p>
   ${S.products.map(p=>`<div class="row" data-a="editP" data-i="${p.id}" role="button" tabindex="0"><div><b>${esc(p.name)}</b><br><span class="mut">Sells ${usd(p.price)}</span></div>
     <div class="amt ${isLow(p)?'low':''}">${left(p)}${isLow(p)?'<br><span class="tag t-bad">Low</span>':''}</div></div>`).join('')}`;
@@ -174,6 +175,7 @@ function vStock(){
   <div class="btns" style="margin-top:0"><button class="pri" data-a="buy" style="min-height:52px;font-size:17px">Buy stock</button><button class="pri" data-a="scanBuy" style="min-height:52px;font-size:17px">📷 Scan invoice</button></div>
   <p class="mut" style="margin:4px 0 10px">Record what you bought and what it cost, including transport. Or take a photo of the supplier's invoice and the app fills it in. Your costs and profit update by themselves.</p>
   <div class="btns" style="margin-top:0"><button data-a="editP">+ Add an item</button><button data-a="bulk">+ Add many at once</button></div>
+  <button data-a="scanFind" style="width:100%;margin-top:10px">📷 Scan a barcode to find or add an item</button>
   ${low.length?`<a class="wa" style="margin-top:10px" href="https://wa.me/?text=${encodeURIComponent(restockText(low))}" target="_blank" rel="noopener">Send restock list on WhatsApp (${low.length} item${low.length>1?'s':''})</a>`:''}
   <p class="mut">Tap an item to change its price, count it, or record damaged or lost stock.</p>
   ${S.products.map(p=>`<div class="row" data-a="editP" data-i="${p.id}" role="button" tabindex="0">
@@ -583,6 +585,7 @@ function editP(id){
   <label class="chk"><input type="checkbox" id="psv" ${p.svc?'checked':''}> This is a service, like a haircut (no stock to count)</label>
   ${id?'':'<label for="pq">How many you have now</label><input id="pq" inputmode="numeric" value="">'}
   <label for="pl">Warn me when it gets down to</label><input id="pl" inputmode="numeric" value="${p.low}">
+  <label for="pbc">Barcode (optional)</label><div class="btns" style="margin-top:0"><input id="pbc" inputmode="numeric" value="${esc(p.bc||(!id?bcTake():'')||'')}" placeholder="Scan or type it" style="flex:2"><button data-a="scanP">📷 Scan</button></div><div id="pcam"></div>
   <p class="low" id="err"></p>
   <div class="btns"><button data-a="close">Back</button>${id?'':'<button data-a="saveP" data-i="+">Save, add another</button>'}<button class="pri" data-a="saveP" data-i="${id||''}">Save</button></div>
   ${id&&!p.svc?stockActs(id,p):''}${id?`<div class="btns"><button class="bad" data-a="delP" data-i="${id}">Remove this item</button></div>`:''}`);
@@ -591,6 +594,7 @@ function saveP(id){
   const again=id==='+';if(again)id='';
   const name=$('#pn').value.trim();if(!name)return msg('Please type a name.');
   const d={name,price:r2(num($('#pp').value)),cost:r2(num($('#pc').value)),low:Math.max(0,Math.round(num($('#pl').value))),svc:$('#psv').checked};
+  const bc=bcClean(($('#pbc')||{}).value);const dup=bc&&S.products.find(x=>x.bc===bc&&x.id!==id);if(dup)return msg('That barcode is already on '+dup.name+'.');d.bc=bc;
   if(!d.price)return msg('Please type the selling price.');
   if(id)Object.assign(prod(id),d);
   else{const n={id:uid(),...d,qty:Math.round(num($('#pq').value))};S.products.push(n);if(n.qty)S.moves.push({t:Date.now(),id:n.id,d:n.qty,why:'start'})}
@@ -684,7 +688,7 @@ function needMgr(fn,p){p=p||'money';if(can(p))return fn();after=fn;needP=p;
   sheet(`<h2>${bigPlan()&&S.staff.some(x=>x.role&&x.role!=='cashier')?'Needs '+(who[0]==='owner'?'the owner':'a '+who[0]):'Manager only'}</h2><p>${bigPlan()&&who.length>1?'Ask a '+who.slice(0,-1).join(', ')+' or '+who[who.length-1]+' to type their PIN.':'Only the manager can do this. Type the manager PIN.'}</p>
   <label for="mp">PIN</label><input id="mp" type="password" inputmode="numeric" autocomplete="off" autofocus><p class="low" id="err"></p>
   <div class="btns"><button data-a="close">Back</button><button class="pri" data-a="mgrIn">Unlock</button></div>`)}
-const REQ={buy:'money',bulk:'money',delP:'money',delP2:'money',rate:'money',delExp:'money',books:'money',scanBuy:'money',period:'money',
+const REQ={scanLink:'money',scanNew:'money',scanLinkTo:'money',buy:'money',bulk:'money',delP:'money',delP2:'money',rate:'money',delExp:'money',books:'money',scanBuy:'money',period:'money',
   voidAsk:'cancel',voidSale:'cancel',count:'stock',loss:'stock',recv:'stock',addExp:'costs',saveExp:'costs',
   settings:'owner',share:'owner',shareOn:'owner',resetup:'owner',wipe:'owner',wipe2:'owner',restore:'owner',staff:'owner',taxSet:'owner',stEdit:'owner',stPay:'owner',pinSet:'owner',pinOff:'owner'};
 function staffSheet(){
@@ -996,6 +1000,81 @@ function rUse(){
   }
 }
 
+/* ---------- barcodes: phone camera or a plug-in scanner ---------- */
+let scn=null,zxP=null,bcNew='',bcPre='';
+const bcTake=()=>{const c=bcPre;bcPre='';return c};
+const BCF=['ean_13','ean_8','upc_a','upc_e','code_128','code_39','itf','qr_code'];
+const ZXF=['EAN13','EAN8','UPCA','UPCE','Code128','Code39','ITF','QRCode'];
+function bcClean(s){return String(s||'').replace(/\s+/g,'').slice(0,60)}
+const byBC=c=>{c=bcClean(c);return c?S.products.find(p=>p.bc&&p.bc===c):null};
+function beep(){try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;const a=beep.c||(beep.c=new C()),o=a.createOscillator(),g=a.createGain();o.frequency.value=1600;g.gain.value=.12;o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+.09)}catch(e){}try{navigator.vibrate&&navigator.vibrate(60)}catch(e){}}
+async function bcReader(){
+  if('BarcodeDetector' in window){try{const ok=await BarcodeDetector.getSupportedFormats();const f=BCF.filter(x=>ok.includes(x));if(f.includes('ean_13')){const d=new BarcodeDetector({formats:f});return async src=>{const r=await d.detect(src);return r[0]?r[0].rawValue:''}}}catch(e){}}
+  if(!zxP){const base=new URL('bc/',location.href).href;
+    zxP=loadScript(base+'zxing.js').then(()=>{ZXingWASM.prepareZXingModule({overrides:{locateFile:p=>base+p},fireImmediately:true})}).catch(e=>{zxP=null;throw e})}
+  await zxP;
+  const c=document.createElement('canvas'),x=c.getContext('2d',{willReadFrequently:true});
+  return async v=>{const w=v.videoWidth,h=v.videoHeight;if(!w||!h)return'';
+    const cw=Math.round(w*.8),ch=Math.round(h*.5),k=Math.min(1,960/cw);c.width=Math.round(cw*k);c.height=Math.round(ch*k);
+    x.drawImage(v,(w-cw)/2,(h-ch)/2,cw,ch,0,0,c.width,c.height);
+    const r=await ZXingWASM.readBarcodes(x.getImageData(0,0,c.width,c.height),{formats:ZXF,tryHarder:true,maxNumberOfSymbols:1});
+    return r[0]&&r[0].isValid?r[0].text:''};
+}
+function scnStop(){if(!scn)return;scn.off=true;clearTimeout(scn.tm);if(scn.st)scn.st.getTracks().forEach(t=>t.stop());scn=null}
+// Puts a live camera into box; calls got(code) for each barcode it sees.
+async function camInto(box,got){
+  scnStop();const me={off:false,last:'',seen:0};scn=me;
+  box.innerHTML='<div class="cam"><video playsinline muted></video><div class="aim"></div></div><p class="mut" data-s>Opening the camera…</p>';
+  const v=box.querySelector('video'),say=t=>{const e=box.querySelector('[data-s]');if(e)e.textContent=t};
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){say('This phone cannot use the camera here. Type the number under the barcode instead.');return}
+  let read;
+  try{me.st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false});
+    if(me.off){me.st.getTracks().forEach(t=>t.stop());return}
+    v.srcObject=me.st;await v.play();
+  }catch(e){if(scn===me)scnStop();say('Could not open the camera. Allow the camera for Shop book when your phone asks, or type the number under the barcode.');return}
+  say('Getting the scanner ready…');
+  try{read=await bcReader()}catch(e){say(navigator.onLine?'Could not start the scanner. Close this and try again.':'The scanner needs internet the first time. Connect and try again, or type the number.');return}
+  if(me.off)return;
+  say('Hold the barcode inside the box.');
+  const tick=async()=>{if(me.off)return;let c='';try{if(v.readyState>=2)c=bcClean(await read(v))}catch(e){}
+    if(me.off)return;const now=Date.now();
+    if(c){if(c===me.last&&now-me.seen<1500){me.seen=now}else{me.last=c;me.seen=now;const cm=box.querySelector('.cam');if(cm){cm.classList.add('hit');setTimeout(()=>cm.classList.remove('hit'),400)}beep();got(c)}}
+    me.tm=setTimeout(tick,c?150:120)};
+  tick();
+}
+function scanSheet(mode){
+  bcNew='';
+  sheet(`<h2>${mode==='sell'?'Scan to sell':'Scan an item'}</h2>
+  <div id="scam"></div>
+  <div id="sres">${mode==='sell'?'<p class="mut">Each beep adds one to the sale. To add the same item again, move the phone away and back.</p>':''}</div>
+  <label for="sbc">Or type the number under the barcode</label>
+  <div class="btns" style="margin-top:0"><input id="sbc" inputmode="numeric" style="flex:2"><button data-a="scanType" data-i="${mode}">OK</button></div>
+  <p class="low" id="err"></p>
+  <div class="btns"><button class="pri" data-a="close">Done</button></div>`);
+  camInto($('#scam'),c=>scanGot(c,mode));
+}
+function scanGot(c,mode){
+  const p=byBC(c),r=$('#sres');if(!r)return;
+  if(p){
+    if(mode==='sell'){cart[p.id]=(cart[p.id]||0)+1;drawBar();
+      const lst=Object.keys(cart).map(id=>prod(id)).filter(Boolean);
+      r.innerHTML=`<p style="color:var(--grn);font-weight:700;margin:6px 0">Added ${esc(p.name)} · ${usd(p.price)}</p>${lst.map(x=>`<div class="row"><div><b>${esc(x.name)}</b></div><div class="amt">${cart[x.id]} × ${usd(x.price)}</div></div>`).join('')}<p><b>Total ${usd(cartTotal().t)}</b> · ${zig(cartTotal().t)}</p>`;
+    }else{scnStop();editP(p.id)}
+    return;
+  }
+  bcNew=c;
+  r.innerHTML=`<div class="note"><b>New barcode: ${esc(c)}</b><br>This barcode is not on any of your items yet.${isMgr()?'':' Ask the manager to add it.'}</div>
+  <div class="btns"><button data-a="scanLink">It's an item I already have</button><button class="pri" data-a="scanNew">Add a new item</button></div>`;
+}
+function scanLinkSheet(){
+  scnStop();
+  const L=S.products.filter(p=>!p.svc);
+  sheet(`<h2>Which item is it?</h2><p class="mut">Barcode ${esc(bcNew)}. Next time you scan it, the app will know.</p>
+  <input id="lq" type="search" placeholder="Search items" aria-label="Search items">
+  <div id="ll">${L.map(p=>`<div class="row" data-a="scanLinkTo" data-i="${p.id}" data-n="${esc(p.name.toLowerCase())}" role="button" tabindex="0"><div><b>${esc(p.name)}</b><br><span class="mut">${usd(p.price)}${p.bc?' · has another barcode':''}</span></div><div class="amt">›</div></div>`).join('')||'<p class="mut">No items yet.</p>'}</div>
+  <div class="btns"><button data-a="close">Back</button></div>`);
+}
+
 /* ---------- several phones, one shop ---------- */
 const FB_CFG={apiKey:'AIzaSyDRNEk_zRe_0xckGN6zW1SYKC0P3FEP8M0',authDomain:'shop-book-dcad3.firebaseapp.com',projectId:'shop-book-dcad3',storageBucket:'shop-book-dcad3.firebasestorage.app',messagingSenderId:'34070670818',appId:'1:34070670818:web:8b80624d6261610f159dbb'}; // public web settings, safe to publish
 const fbCfg=()=>{try{const e=localStorage.getItem('sb.emu');if(e)return{cfg:{projectId:'demo-shopbook',apiKey:'x',appId:'x'},emu:JSON.parse(e)}}catch(e){}return FB_CFG?{cfg:FB_CFG}:null};
@@ -1105,6 +1184,14 @@ const A={
   tab:i=>{tab=i;q='';close();render();scrollTo(0,0)},
   close,
   add:i=>{if(!prod(i))return;cart[i]=(cart[i]||0)+1;render()},
+  scanSell:()=>scanSheet('sell'),
+  scanFind:()=>scanSheet('find'),
+  scanType:i=>{const c=bcClean($('#sbc').value);if(!c)return msg('Type the number under the barcode.');$('#sbc').value='';msg('');scanGot(c,i)},
+  scanLink:()=>scanLinkSheet(),
+  scanNew:()=>{scnStop();bcPre=bcNew;editP()},
+  scanLinkTo:i=>{const p=prod(i);if(!p||!bcNew)return;const was=!!p.bc;p.bc=bcNew;bcNew='';save();close();render();
+    sheet(`<h2>Saved</h2><p>${esc(p.name)} now has this barcode${was?' (instead of its old one)':''}. Scan it any time to find it or sell it.</p><div class="btns"><button data-a="scanSell">Scan to sell</button><button class="pri" data-a="close">OK</button></div>`)},
+  scanP:()=>{const box=$('#pcam');if(!box)return;if(scn){scnStop();box.innerHTML='';return}camInto(box,c=>{const i=$('#pbc');if(i)i.value=c;scnStop();box.innerHTML='<p class="mut" style="color:var(--grn)">Got it: '+esc(c)+'</p>'})},
   other:()=>sheet(`<h2>Other amount</h2><p class="mut">For something not in your item list, like a service or loose items.</p>
     <label for="on">What is it?</label><input id="on" placeholder="e.g. Haircut, loose tomatoes" autofocus>
     <label for="oa">Price (US$)</label><input id="oa" inputmode="decimal"><p class="mut" id="oz"></p><p class="low" id="err"></p>
@@ -1301,6 +1388,8 @@ document.addEventListener('change',e=>{if(e.target.id==='keep')$('#keepWho').hid
   if(e.target.id==='rimg'&&e.target.files[0])readPhoto(e.target.files[0]);});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#sheet').hidden)close();if((e.key==='Enter'||e.key===' ')&&e.target.matches('.row[data-a]')){e.preventDefault();e.target.click()}});
 document.addEventListener('input',e=>{const id=e.target.id;
+  if(id==='q'&&/^\d{6,}$/.test(e.target.value.trim())&&byBC(e.target.value)){const p=byBC(e.target.value);cart[p.id]=(cart[p.id]||0)+1;q='';beep();render();const n=$('#q');if(n)n.focus();return}
+  if(id==='lq'){const t=e.target.value.toLowerCase();document.querySelectorAll('#ll .row').forEach(r=>r.hidden=!!t&&!r.dataset.n.includes(t))}
   if(id==='q'){q=e.target.value;const pos=e.target.selectionStart;render();const n=$('#q');n.focus();try{n.setSelectionRange(pos,pos)}catch(_){}}
   if(id==='given')showChange();
   if(e.target.classList.contains('bl')){const l=buy.lines[+e.target.dataset.k],f=e.target.dataset.f;l[f]=e.target.value;
