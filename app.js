@@ -1188,10 +1188,14 @@ const isIOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform===
 const isApp=()=>navigator.standalone===true||!!(window.matchMedia&&matchMedia('(display-mode: standalone)').matches);
 const realShop=()=>!!(S.setup&&!S.sample);
 const mvSid=c=>'mv'+c+'shopbookmove';
-const MVCH=400000,MVMAX=14*DAY;
+const MVCH=400000,MVMAX=14*DAY,MVLEN=10; // long code, so nobody can guess their way to a shop's copy
+const mvOkLen=c=>c.length===MVLEN||c.length===6; // 6: codes made before 27 Dec 2026
+const mvShow=c=>c.length===MVLEN?c.slice(0,5)+' '+c.slice(5):c;
 let mvT=null;
 function mvActive(){return isIOS&&!isApp()&&!!S.mv&&!!S.mv.code&&!S.mv.done}
-function mvNewCode(){let c='';for(const x of crypto.getRandomValues(new Uint8Array(6)))c+=AL[x%AL.length];S.mv={code:c,t:Date.now()};try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}}
+// An old code that is being replaced: empty its online copy.
+function mvWipe(code){return fbLoad().then(()=>SBSync.pull(mvSid(code))).then(({recs})=>{const m=recs.filter(r=>r.k==='mv');if(m.length&&!m.some(r=>r.id==='0'&&/"moved"/.test(r.d)))return SBSync.push(mvSid(code),'safari',m.map(r=>({k:'mv',id:r.id,d:''})))})}
+function mvNewCode(){if(S.mv&&S.mv.code&&!S.mv.done)mvWipe(S.mv.code).catch(()=>{});let c='';for(const x of crypto.getRandomValues(new Uint8Array(MVLEN)))c+=AL[x%AL.length];S.mv={code:c,t:Date.now()};try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}}
 // Done by itself: once a shop is set up in iPhone Safari, keep a copy ready so Add to Home Screen just works.
 function mvAuto(force){if(!isIOS||isApp()||!realShop()||!fbCfg()||(S.mv&&S.mv.done))return;
   if(!S.mv||!S.mv.code||Date.now()-num(S.mv.t)>MVMAX-DAY)mvNewCode();
@@ -1218,7 +1222,7 @@ function mvRead(code){
 }
 function mvTake(code,auto){
   code=String(code||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
-  if(code.length!==6){if(!auto)msg('Type the 6 letters and numbers shown in Safari.');return}
+  if(!mvOkLen(code)){if(!auto)msg('Type all the letters and numbers of the code shown in Safari.');return}
   sheet(`<h2>Bringing your shop</h2><p id="jmsg">Getting your shop from Safari…</p><p class="low" id="err"></p><div class="btns" id="jb"></div>`);
   mvRead(code).then(r=>{
     if(r.d){
@@ -1237,7 +1241,7 @@ function mvTake(code,auto){
   }).catch(()=>{$('#jmsg').textContent='No internet. Connect to the internet and try again.';$('#jb').innerHTML='<button data-a="close">Close</button><button class="pri" data-a="mvAsk">Try again</button>'});
 }
 function mvCheck(){
-  const m=location.search.match(/[?&]move=([A-Za-z0-9]{6})/);
+  const m=location.search.match(/[?&]move=([A-Za-z0-9]{10}|[A-Za-z0-9]{6})(?![A-Za-z0-9])/);
   if(m){history.replaceState(null,'',location.pathname+location.hash);let done='';try{done=localStorage.getItem('sb.mvd')||''}catch(e){}
     if(!realShop()&&done!==m[1].toUpperCase()&&fbCfg())mvTake(m[1],true);return}
   mvAuto();mvMovedCheck();
@@ -1262,14 +1266,14 @@ function homeSheet(){
   mvManifest();
   sheet(`<h2>Put Shop book on your home screen</h2><p id="hmsg">Getting your shop ready to go with it…</p>
   <div id="hsteps" hidden><ol style="padding-left:20px;margin:8px 0"><li>Tap the <b>Share</b> button in Safari (the square with an arrow going up).</li><li>Scroll down and tap <b>Add to Home Screen</b>, then tap <b>Add</b>.</li><li>Open <b>Shop book</b> from your home screen. Your shop will be there.</li></ol>
-  <div class="note">If it asks for a code, type <b style="font-size:20px;letter-spacing:2px">${esc(c)}</b></div></div>
+  <div class="note">If it asks for a code, type <b style="font-size:20px;letter-spacing:2px;white-space:nowrap">${esc(mvShow(c))}</b></div></div>
   <p class="low" id="err"></p><div class="btns"><button class="pri" data-a="close">OK</button></div>`);
   mvUp().then(()=>{const m=$('#hmsg');if(m)m.textContent='Your shop is ready to go. Now:';const s=$('#hsteps');if(s)s.hidden=false;homeBar()},
     ()=>{const m=$('#hmsg');if(m)m.innerHTML='<span class="low">No internet. Connect to the internet, then tap the bar again.</span>'});
 }
 function mvAskSheet(){
   sheet(`<h2>Bring your shop from Safari</h2><p>In Safari, open Shop book and tap the blue bar at the top. It shows a code. Type it here.</p>
-  <label for="mvc">Code</label><input id="mvc" autocomplete="off" autocapitalize="characters" maxlength="8" style="font-size:22px;letter-spacing:3px;text-transform:uppercase"><div class="btns"><button data-a="mvPaste">Paste the code</button></div>
+  <label for="mvc">Code</label><input id="mvc" autocomplete="off" autocapitalize="characters" maxlength="14" style="font-size:22px;letter-spacing:3px;text-transform:uppercase"><div class="btns"><button data-a="mvPaste">Paste the code</button></div>
   <p class="low" id="err"></p><div class="btns"><button data-a="close">Back</button><button class="pri" data-a="mvGo">Bring my shop</button></div>`);
 }
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')mvMovedCheck()});
@@ -1301,7 +1305,7 @@ const A={
   home:()=>homeSheet(),
   mvAsk:()=>mvAskSheet(),
   mvGo:()=>mvTake(($('#mvc')||{}).value,false),
-  mvPaste:()=>{try{navigator.clipboard.readText().then(t=>{const v=String(t||'').toUpperCase().replace(/[^A-Z0-9]/g,'');if(v.length===6){$('#mvc').value=v;mvTake(v,false)}else msg('No code found. Type it instead.')},()=>msg('Could not paste. Type the code instead.'))}catch(e){msg('Could not paste. Type the code instead.')}},
+  mvPaste:()=>{try{navigator.clipboard.readText().then(t=>{const v=String(t||'').toUpperCase().replace(/[^A-Z0-9]/g,'');if(mvOkLen(v)){$('#mvc').value=v;mvTake(v,false)}else msg('No code found. Type it instead.')},()=>msg('Could not paste. Type the code instead.'))}catch(e){msg('Could not paste. Type the code instead.')}},
   tab:i=>{tab=i;q='';close();render();scrollTo(0,0)},
   close,
   add:i=>{if(!prod(i))return;cart[i]=(cart[i]||0)+1;render()},
