@@ -351,7 +351,7 @@ function vToday(){
   ${T.slice().reverse().slice(0,60).map(s=>`<div class="row" data-a="receipt" data-i="${s.id}" role="button" tabindex="0"><div><b>${period===1?time(s.t):dt(s.t)}</b> · ${s.items.map(i=>i.q+' '+esc(i.name)).join(', ')}<br><span class="mut">${esc(howPaid(s))}${s.who?' · '+esc((S.people.find(p=>p.id===s.who)||{}).name):''}${s.by?' · by '+esc(s.by):''}</span></div><div class="amt">${usd(s.total)}<br><span class="mut">${esc(s.inv||s.no||'')}</span></div></div>`).join('')||'<p class="mut">Sales you make will show here.</p>'}
   <h3>Shop settings</h3>
   <button data-a="settings" style="width:100%">Shop details, tax, plan and backup</button>
-  <p class="mut" style="margin-top:14px">Your records are kept on this phone only. Back up now and then.</p>`;
+  <p class="mut" style="margin-top:14px">${keptTxt()} Back up now and then. <a href="privacy.html" target="_blank" rel="noopener">Privacy and terms</a></p>`;
 }
 function vStaffToday(){
   const R=totals(1),{T,by}=R,d=duty();
@@ -386,6 +386,8 @@ function vSetup(){
     <label for="u1">Shop name (goes on receipts)</label><input id="u1" value="${esc(S.sample?'':S.shop)}" placeholder="e.g. Mai Rudo's Tuck Shop">
     <label for="u2">Shop phone number (optional, goes on receipts)</label><input id="u2" inputmode="tel" value="${esc(S.phone||'')}" placeholder="0772 123 456">
     <label for="u3">Today's rate: how many ZiG for 1 US$?</label><input id="u3" inputmode="decimal" value="${S.rate}">
+    <div class="note"><b>Your details</b><br>${pnTxt()} <a href="privacy.html" target="_blank" rel="noopener">Privacy and terms</a></div>
+    <label class="chk"><input type="checkbox" id="uns" ${S.nsOff?'':'checked'}> Send these shop details to ${esc(SELLER.name)}</label>
     <p class="low" id="err"></p>
     <div class="btns"><button class="pri" data-a="su1">Next</button></div>
     ${S.sample?'<p class="mut" style="margin-top:18px">Just looking? <button data-a="suDemo" style="min-height:36px">Try the demo shop first</button></p>':''}
@@ -691,7 +693,7 @@ function needMgr(fn,p){p=p||'money';if(can(p))return fn();after=fn;needP=p;
   <div class="btns"><button data-a="close">Back</button><button class="pri" data-a="mgrIn">Unlock</button></div>`)}
 const REQ={scanLink:'money',scanNew:'money',scanLinkTo:'money',buy:'money',bulk:'money',delP:'money',delP2:'money',rate:'money',delExp:'money',books:'money',scanBuy:'money',period:'money',
   voidAsk:'cancel',voidSale:'cancel',count:'stock',loss:'stock',recv:'stock',addExp:'costs',saveExp:'costs',
-  settings:'owner',share:'owner',shareOn:'owner',resetup:'owner',wipe:'owner',wipe2:'owner',restore:'owner',staff:'owner',taxSet:'owner',stEdit:'owner',stPay:'owner',pinSet:'owner',pinOff:'owner'};
+  settings:'owner',share:'owner',shareOn:'owner',resetup:'owner',wipe:'owner',wipe2:'owner',cloudDel:'owner',cloudDel2:'owner',pnOff:'owner',restore:'owner',staff:'owner',taxSet:'owner',stEdit:'owner',stPay:'owner',pinSet:'owner',pinOff:'owner'};
 function staffSheet(){
   const [a,b]=monthRange(0);
   sheet(`<h2>Staff${bigPlan()?', permissions':''} and wages</h2>
@@ -1081,7 +1083,7 @@ const FB_CFG={apiKey:'AIzaSyDRNEk_zRe_0xckGN6zW1SYKC0P3FEP8M0',authDomain:'shop-
 const fbCfg=()=>{try{const e=localStorage.getItem('sb.emu');if(e)return{cfg:{projectId:'demo-shopbook',apiKey:'x',appId:'x'},emu:JSON.parse(e)}}catch(e){}return FB_CFG?{cfg:FB_CFG}:null};
 const LIMIT={S:1,M:3,B:10};
 const KINDS={p:'products',s:'sales',m:'moves',e:'exp',b:'buys',q:'quotes',x:'sms',pe:'people',st:'staff'};
-const CFGK=['shop','phone','rate','rateLog','tax','biz','mgr','plan','code','trialStart','paidUntil','unlocks','alias'];
+const CFGK=['shop','phone','rate','rateLog','tax','biz','mgr','plan','code','trialStart','paidUntil','unlocks','alias','nsOff'];
 let SH={},SPN={};try{SH=JSON.parse(localStorage.getItem('shopbook.h'))||{};SPN=JSON.parse(localStorage.getItem("shopbook.p"))||{}}catch(e){}
 const saveSP=()=>{try{localStorage.setItem('shopbook.p',JSON.stringify(SPN))}catch(e){}};
 let syncT=null,syncUp=false,syncErr='',pendingDraw=false;
@@ -1101,7 +1103,7 @@ function syncOut(){
   let nm=0;for(const m of S.moves)if(!m.mid){m.mid=uid();nm++}if(nm)try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}
   const now=allRecs(),seen=new Set(),ch=[];
   for(const r of now){const key=r.k+'_'+r.id,h=fnv(r.d);seen.add(key);if(SH[key]!==h){SH[key]=h;ch.push(r)}}
-  for(const key in SH){if(seen.has(key)||key.startsWith('g_'))continue;const id=key.slice(key.indexOf('_')+1);delete SH[key];const g={k:'g',id:key,d:JSON.stringify({t:Date.now()})};SH['g_'+key]=fnv(g.d);ch.push(g)}
+  for(const key in SH){if(seen.has(key)||key.startsWith('g_'))continue;const id=key.slice(key.indexOf('_')+1);delete SH[key];const g={k:'g',id:key,d:JSON.stringify({t:Date.now()})};SH['g_'+key]=fnv(g.d);ch.push(g,{k:key.slice(0,key.indexOf('_')),id,d:''})} // the deleted record is emptied online too
   try{localStorage.setItem('shopbook.h',JSON.stringify(SH))}catch(e){}
   if(!ch.length)return Promise.resolve();
   for(const r of ch)SPN[r.k+'_'+r.id]=1;saveSP();
@@ -1110,6 +1112,7 @@ function syncOut(){
 function syncSoon(){if(!shared())return;clearTimeout(syncT);syncT=setTimeout(syncOut,700)}
 function mergeIn(recs){
   let n=0;
+  if(recs.some(x=>x.k==='end')){syncEnded(recs.find(x=>x.k==='end'));return 0}
   for(const x of recs){
     let d;try{d=clean(JSON.parse(x.d))}catch(e){continue}if(!isObj(d)||typeof x.k!=='string'||typeof x.id!=='string')continue;
     const key=x.k+'_'+x.id;
@@ -1171,7 +1174,7 @@ function joinCheck(){
   if(!fbCfg())return;
   sheet(`<h2>Join a shop</h2><p id="jmsg">Looking for the shop…</p><p class="low" id="err"></p><div class="btns" id="jb"><button data-a="close">Not now</button></div>`);
   fbLoad().then(()=>SBSync.peek(sid)).then(c=>{
-    if(!c){$('#jmsg').textContent='This link does not work. Ask the owner to send it again.';return}
+    if(!c||!c.d){$('#jmsg').textContent='This link does not work. Ask the owner to send it again.';return}
     let d={};try{d=JSON.parse(c.d)}catch(e){}
     joinSid=sid;
     $('#jmsg').innerHTML=`Join <b>${esc(d.shop||'this shop')}</b>? This phone will show the shop's items, stock and sales.${S.setup&&!S.sample&&S.sales.length?'<br><br><span class="low">The sales and items already on this phone will be replaced. Back them up first if you need them.</span>':''}`;
@@ -1191,9 +1194,9 @@ const mvSid=c=>'mv'+c+'shopbookmove';
 const MVCH=400000,MVMAX=14*DAY;
 let mvT=null;
 function mvActive(){return isIOS&&!isApp()&&!!S.mv&&!!S.mv.code&&!S.mv.done}
-function mvNewCode(){let c='';for(const x of crypto.getRandomValues(new Uint8Array(6)))c+=AL[x%AL.length];S.mv={code:c,t:Date.now()};try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}}
+function mvNewCode(){const old=S.mv&&S.mv.code;if(old&&!S.mv.done)blankOnline(mvSid(old)).catch(()=>{});let c='';for(const x of crypto.getRandomValues(new Uint8Array(6)))c+=AL[x%AL.length];S.mv={code:c,t:Date.now()};try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}}
 // Done by itself: once a shop is set up in iPhone Safari, keep a copy ready so Add to Home Screen just works.
-function mvAuto(force){if(!isIOS||isApp()||!realShop()||!fbCfg()||(S.mv&&S.mv.done))return;
+function mvAuto(force){if(S.cloudOff||!isIOS||isApp()||!realShop()||!fbCfg()||(S.mv&&S.mv.done))return;
   if(!S.mv||!S.mv.code||Date.now()-num(S.mv.t)>MVMAX-DAY)mvNewCode();
   mvManifest();if(force||!S.mv.up||Date.now()-S.mv.up>60000)mvUp().catch(()=>{})}
 function mvManifest(){if(!mvActive())return;const l=document.querySelector('link[rel=manifest]');if(l)l.href='manifest.webmanifest?move='+S.mv.code}
@@ -1203,7 +1206,7 @@ function mvUp(){
   const recs=[{k:'mv',id:'0',d:JSON.stringify({n:ch.length,t:Date.now(),shop:S.shop})},...ch.map((x,i)=>({k:'mv',id:String(i+1),d:x}))];
   return fbLoad().then(()=>SBSync.push(mvSid(mv.code),'safari',recs)).then(()=>{S.mv.up=Date.now();try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}});
 }
-function mvSoon(){if(!isIOS||isApp()||!realShop()||(S.mv&&S.mv.done))return;clearTimeout(mvT);mvT=setTimeout(()=>mvAuto(true),Math.max(3000,30000-(Date.now()-((S.mv&&S.mv.up)||0))))}
+function mvSoon(){if(S.cloudOff||!isIOS||isApp()||!realShop()||(S.mv&&S.mv.done))return;clearTimeout(mvT);mvT=setTimeout(()=>mvAuto(true),Math.max(3000,30000-(Date.now()-((S.mv&&S.mv.up)||0))))}
 function mvRead(code){
   return fbLoad().then(()=>SBSync.pull(mvSid(code))).then(({recs})=>{
     const m={};for(const r of recs)if(r.k==='mv')m[r.id]=r.d;
@@ -1276,11 +1279,12 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 
 /* ---------- new shop notice for Jerry ----------
    Once a day each real shop sends its name, phone and a few counts to Jerry's list.
+   The shop is told first (setup, or pnCheck for older shops) and can switch it off in Shop settings.
    It is locked with Jerry's public key, so only Jerry's private link (new-shops.html) can read it. */
 const NS_SID='shopbook-new-shops-list-01',NS_PUB={kty:'EC',crv:'P-256',x:'YK_7UoQg3YL2RFYJHs3Ydz3boAbLraqF1XbRkWAd9rU',y:'BkLPm1Lggp5smp16GsLYWtup7uZs0lZGyG8Idn7F-34'};
 const b64=a=>btoa(String.fromCharCode(...new Uint8Array(a)));
 function nsSend(){
-  if(!realShop()||!fbCfg()||!window.crypto||!crypto.subtle)return;
+  if(S.nsOff||!S.pn||!realShop()||!fbCfg()||!window.crypto||!crypto.subtle)return;
   const day=new Date().toDateString();if(S.ns===day)return;
   const info={shop:S.shop,phone:S.phone||'',code:S.code,started:S.trialStart||0,seen:Date.now(),items:S.products.length,sales:S.sales.length,
     plan:plan(),paid:lic().paid,paidUntil:S.paidUntil||0,unlocks:S.unlocks||0,phones:shared()?devList().length||1:1,iphone:isIOS,icon:isApp()};
@@ -1294,6 +1298,42 @@ function nsSend(){
     await fbLoad();await SBSync.push(NS_SID,'ns',[{k:'ns',id:S.code,d:JSON.stringify({e:b64(e),iv:b64(iv),c:b64(c)})}]);
     S.ns=day;try{localStorage.setItem(K,JSON.stringify(S))}catch(x){}
   })().catch(()=>{});
+}
+
+const keptTxt=()=>shared()?'Your records are saved on this phone and online, so the phones in this shop can share them.':
+  isIOS&&!isApp()&&S.mv&&S.mv.up&&!S.mv.done?'Your records are saved on this phone. A copy is kept online so it can move to your home screen.':'Your sales, stock and customer records are kept on this phone only.';
+const pnTxt=()=>`${esc(SELLER.name)}, who runs Shop book, gets your shop name, phone number, shop code, plan, start date, last opened date and how many items and sales you have, once a day. This is to help you and look after your plan. Your customers' names and your sales amounts are not sent to ${esc(SELLER.name)}.`;
+// Shops set up before this notice existed see it once, before anything more is sent.
+function pnCheck(){
+  if(!realShop()||S.pn||S.nsOff||!can('owner')||!$('#sheet').hidden)return;
+  sheet(`<h2>Your shop's details</h2><p>${pnTxt()}</p><p><a href="privacy.html" target="_blank" rel="noopener">Privacy and terms</a></p><p class="mut">You can change this any time in Shop settings.</p><div class="btns"><button data-a="pnOff">Don't send</button><button class="pri" data-a="pnOk">OK</button></div>`);
+}
+/* ---------- deleting the online copy ----------
+   The database lets phones overwrite records but not remove them, so each one is emptied. */
+const inTime=p=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(new Error('slow')),25000))]);
+function blankOnline(sid,dev){
+  return inTime(fbLoad().then(()=>SBSync.pull(sid)).then(({recs})=>{const l=recs.filter(r=>r.d&&r.k!=='end').map(r=>({k:r.k,id:r.id,d:''}));return l.length?SBSync.push(sid,dev||'del',l):null}));
+}
+function nsClear(){delete S.ns;save();return inTime(fbLoad().then(()=>SBSync.push(NS_SID,'ns',[{k:'ns',id:S.code,d:''}]))).catch(e=>{S.ns='retry';save();throw e})}
+async function cloudErase(){
+  if(!fbCfg())return;
+  if(navigator.onLine===false)throw new Error('offline');
+  await fbLoad();
+  if(shared()){
+    const {sid,dev}=S.sync;clearTimeout(syncT);
+    await inTime(SBSync.push(sid,dev,[{k:'end',id:'shop',d:JSON.stringify({t:Date.now()})}])); // tells the other phones to stop
+    await blankOnline(sid,dev);await blankOnline(sid,dev); // twice, in case another phone was still sending
+    SBSync.stop();S.sync=null;SH={};SPN={};saveSP();try{localStorage.removeItem('shopbook.h')}catch(e){}
+  }
+  S.cloudOff=true;
+  if(S.mv&&S.mv.code){clearTimeout(mvT);await blankOnline(mvSid(S.mv.code));if(!S.mv.done)delete S.mv}
+  await inTime(SBSync.push(NS_SID,'ns',[{k:'ns',id:S.code,d:''}]));
+  S.nsOff=true;delete S.ns;S.pn=S.pn||Date.now();save();render();
+}
+function syncEnded(){
+  if(!shared())return;
+  clearTimeout(syncT);SBSync.stop();S.sync=null;SH={};SPN={};saveSP();S.nsOff=true;S.pn=S.pn||Date.now();try{localStorage.removeItem('shopbook.h')}catch(e){}save();render();
+  sheet(`<h2>Sharing has stopped</h2><p>The owner deleted this shop's online copy. This phone keeps the records it already has, but it no longer shares with the other phones.</p><div class="btns"><button class="pri" data-a="close">OK</button></div>`);
 }
 
 /* ---------- actions ---------- */
@@ -1359,7 +1399,7 @@ const A={
     const note=EX[on?+on.dataset.i:0]+($('#en').value.trim()?': '+$('#en').value.trim():'');
     S.exp.push({id:uid(),t:Date.now(),amt:r2(toUSD(a,cur)),cur,orig:a,note,cat:EX[on?+on.dataset.i:0],by:whoName()});save();close();render()},
   delExp:i=>{S.exp=S.exp.filter(e=>e.id!==i);save();render()},
-  su1:()=>{const r=num($('#u3').value);if(r<=0)return msg('Please type today\'s rate, like 26.5');S.shop=$('#u1').value.trim()||'My shop';S.phone=$('#u2').value.trim();S.rate=r2(r);setRate(r);save();su.step=2;render();scrollTo(0,0)},
+  su1:()=>{const r=num($('#u3').value);if(r<=0)return msg('Please type today\'s rate, like 26.5');S.shop=$('#u1').value.trim()||'My shop';S.phone=$('#u2').value.trim();const no=!$('#uns').checked;if(no&&!S.nsOff&&S.ns)nsClear();S.nsOff=no;S.pn=Date.now();S.rate=r2(r);setRate(r);save();su.step=2;render();scrollTo(0,0)},
   su2:k=>{su.pack=k;su.items=PACKS[k][1].map(i=>[i[0],i[1],i[2],i[3]||0,'']);su.step=3;render();scrollTo(0,0)},
   suBack:()=>{su.step--;render();scrollTo(0,0)},
   suDel:k=>{su.items.splice(+k,1);render()},
@@ -1421,10 +1461,13 @@ const A={
     <h3>Tax, staff and rate</h3><div class="btns" style="margin-top:0"><button data-a="taxSet">Tax settings</button><button data-a="staff">Staff and PIN</button><button data-a="rate">Exchange rate</button></div>
     <h3>Phones in this shop</h3><p class="mut">${shared()?'This shop is shared between phones.':'Use Shop book on more than one phone (Medium and Big plans).'}</p><div class="btns" style="margin-top:0"><button data-a="share">${shared()?'See phones and add one':'Use more than one phone'}</button></div>
     <h3>Your plan</h3><div class="btns" style="margin-top:0"><button data-a="lic">See plan and pay</button></div>
-    <h3>Backup</h3><p class="mut">Everything is kept on this phone only. Tap Copy backup, then paste it into a WhatsApp message to yourself. To bring it back, paste it below.</p>
+    <h3>Backup</h3><p class="mut">${keptTxt()} Tap Copy backup, then paste it into a WhatsApp message to yourself. To bring it back, paste it below.</p>
     <div class="btns"><button data-a="backup">Copy backup</button><a class="wa" data-a="bk" href="https://wa.me/?text=${encodeURIComponent('Shop book backup '+new Date().toLocaleDateString()+'\n'+JSON.stringify(S))}" target="_blank" rel="noopener">Send backup on WhatsApp</a></div>
     <label for="rb">Restore from a backup</label><textarea id="rb" rows="3" placeholder="Paste a backup here"></textarea><p class="low" id="err"></p>
     <div class="btns"><button data-a="restore">Restore</button></div>
+    <h3>Your privacy</h3><p class="mut">${pnTxt()} <a href="privacy.html" target="_blank" rel="noopener">Privacy and terms</a></p>
+    <label class="chk"><input type="checkbox" id="nsk" ${S.nsOff?'':'checked'}> Send these shop details to ${esc(SELLER.name)}</label>
+    <div class="btns" style="margin-top:0"><button class="bad" data-a="cloudDel">Delete my online copy</button></div>
     <h3>Set up again</h3><p class="mut">Go through the setup steps again, for example to set up a new shop on this phone.</p><div class="btns"><button data-a="resetup">Run setup again</button></div>
     <h3>Start fresh</h3><p class="mut">Removes the sample items and all sales, stock and people on this phone.</p><div class="btns"><button class="bad" data-a="wipe">Start fresh</button></div>`),
   saveSet:()=>{S.shop=$('#sn').value.trim()||'My shop';S.phone=$('#sph').value.trim();S.biz.addr=$('#sad').value.trim();save();close();render()},
@@ -1432,13 +1475,19 @@ const A={
   backup:(i,b)=>{S.lastBackup=Date.now();save();try{navigator.clipboard.writeText(JSON.stringify(S)).then(()=>{b.textContent='Copied'},()=>{b.textContent='Could not copy'})}catch(e){}},
   restore:()=>{const t=$('#rb').value;const j=t.indexOf('{');let d=null;try{d=clean(JSON.parse(t.slice(j)))}catch(e){}
     if(!isObj(d)||!Array.isArray(d.products))return msg('That does not look like a backup. Paste the whole message.');const sy=S.sync,old=S;S=d;S.sync=sy;S.unlocks=Math.max(num(d.unlocks)||0,old.unlocks||0);S.trialStart=Math.min(num(d.trialStart)||Date.now(),old.trialStart||Date.now());if(old.code&&d.code!==old.code&&(old.unlocks||0)>0)S.code=old.code;fix();save();close();render()},
-  wipe:()=>sheet(`<h2>Start fresh?</h2><p>Everything on this phone will be removed. This cannot be undone.</p><div class="btns"><button data-a="close">Cancel</button><button class="bad" data-a="wipe2">Yes, remove everything</button></div>`),
-  wipe2:()=>{const k=S;S={v:2,shop:k.shop,rate:k.rate,phone:k.phone,biz:k.biz,tax:k.tax,staff:k.staff,mgr:k.mgr,alias:k.alias,rateLog:k.rateLog,sync:k.sync,setup:true,sample:false,code:k.code,unlocks:k.unlocks,paidUntil:k.paidUntil,trialStart:k.trialStart,seq:k.seq,products:[],sales:[],moves:[],sms:[],people:[],exp:[],buys:[],quotes:[]};fix();cart={};X={};save();close();tab='stock';render()}
+  wipe:()=>sheet(`<h2>Start fresh?</h2><p>Everything on this phone will be removed${shared()?', and removed from the other phones in this shop too':''}. This cannot be undone.</p><div class="btns"><button data-a="close">Cancel</button><button class="bad" data-a="wipe2">Yes, remove everything</button></div>`),
+  cloudDel:()=>sheet(`<h2>Delete your online copy?</h2><p>This clears the shop details ${esc(SELLER.name)} has in the shop list and stops sending them.${shared()?' It also clears the online copy that your phones share. Sharing stops, and each phone keeps the records it already has.':''}</p><p>The records on this phone stay. This cannot be undone.</p><p class="low" id="err"></p><div class="btns"><button data-a="close">Cancel</button><button class="bad" data-a="cloudDel2">Yes, delete it</button></div>`),
+  cloudDel2:()=>{const b=document.querySelector('[data-a=cloudDel2]');if(b){b.disabled=true;b.textContent='Deleting…'}
+    cloudErase().then(()=>sheet(`<h2>Online copy deleted</h2><p>Your shop's details are cleared online. The records on this phone are still here, so back them up now and then.</p><div class="btns"><button class="pri" data-a="close">OK</button></div>`),
+      ()=>{if(b){b.disabled=false;b.textContent='Yes, delete it'}msg('This did not finish. Connect to the internet and try again.')})},
+  pnOk:()=>{S.pn=Date.now();save();close();nsSend()},
+  pnOff:()=>{S.pn=Date.now();S.nsOff=true;save();if(S.ns)nsClear();close()},
+  wipe2:()=>{const k=S;S={v:2,shop:k.shop,rate:k.rate,phone:k.phone,biz:k.biz,tax:k.tax,staff:k.staff,mgr:k.mgr,alias:k.alias,rateLog:k.rateLog,sync:k.sync,pn:k.pn,ns:k.ns,nsOff:k.nsOff,mv:k.mv,setup:true,sample:false,code:k.code,unlocks:k.unlocks,paidUntil:k.paidUntil,trialStart:k.trialStart,seq:k.seq,products:[],sales:[],moves:[],sms:[],people:[],exp:[],buys:[],quotes:[]};fix();cart={};X={};save();close();tab='stock';render()}
 };
 Object.assign(A,{
   mgrIn:()=>{const v=$('#mp').value||'';let r='';const w=pinWait();if(w)return msg(waitTxt(w));
     if(pinIs(v,S.mgr.pin))r='mgr';else if(bigPlan()){const st=S.staff.find(x=>pinIs(v,x.pin)&&PERMS[x.role]);if(st&&PERMS[st.role].includes(needP))r=st.role;else if(st)return msg(st.name+' is a '+RN[st.role].toLowerCase()+' and cannot do this.')}
-    if(!r)return msg(pinBad());pinGood();role=r;try{sessionStorage.setItem('sb.role',r)}catch(e){}close();render();const f=after;after=null;if(f)f()},
+    if(!r)return msg(pinBad());pinGood();role=r;try{sessionStorage.setItem('sb.role',r)}catch(e){}close();render();const f=after;after=null;if(f)f();setTimeout(pnCheck,300)},
   mgrOpen:()=>needMgr(()=>{tab='today';render()}),
   lock:()=>{role='';{const d=duty();if(d&&d.role&&d.role!=='cashier')S.onDuty='';save()}try{sessionStorage.removeItem('sb.role')}catch(e){}close();tab='sell';render();scrollTo(0,0)},
   staff:staffSheet,stEdit,stPay,
@@ -1489,6 +1538,8 @@ Object.assign(A,{
   copyLink:(i,b)=>{try{navigator.clipboard.writeText(shopLink()).then(()=>{if(b)b.textContent='Copied'},()=>{})}catch(e){}},
   joinGo:()=>{const sid=joinSid;$('#jb').innerHTML='<button disabled>Joining…</button>';
     SBSync.pull(sid).then(({recs,max})=>{
+      if(recs.some(r=>r.k==='end'))throw new Error('ended');
+      recs=recs.filter(r=>r.d);
       const dv=recs.filter(r=>r.k==='dv'),c=recs.find(r=>r.k==='cfg');let cfg={};try{cfg=JSON.parse(c.d)}catch(e){}
       const paid=(cfg.paidUntil||0)>=Math.max((cfg.trialStart||0)+TRIAL*DAY,cfg.paidUntil||0)&&cfg.unlocks>0,pl=paid?(cfg.plan||'S'):'B';
       if(dv.length>=LIMIT[pl]){$('#jmsg').innerHTML=`<span class="low">This shop already has ${dv.length} phone${dv.length>1?'s':''}, the most its ${PLANS[pl].name} plan allows. The owner can move up to a bigger plan.</span>`;$('#jb').innerHTML='<button data-a="close">OK</button>';return}
@@ -1502,7 +1553,8 @@ Object.assign(A,{
 });
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const n=b.dataset.a,f=A[n];if(!f)return;if(b.tagName!=='A')e.preventDefault();
   const rq=REQ[n];if(rq&&!can(rq)&&!(n==='period'&&b.dataset.i==='1'))return needMgr(()=>f(b.dataset.i||'',null),rq);f(b.dataset.i||'',b)});
-document.addEventListener('change',e=>{if(e.target.id==='keep')$('#keepWho').hidden=!e.target.checked;
+document.addEventListener('change',e=>{if(e.target.id==='nsk'){S.nsOff=!e.target.checked;S.pn=S.pn||Date.now();save();if(S.nsOff)nsClear().catch(()=>{});else nsSend()}
+  if(e.target.id==='keep')$('#keepWho').hidden=!e.target.checked;
   if(e.target.matches('select.bl')){buy.lines[+e.target.dataset.k].pid=e.target.value;buySheet()}
   if(e.target.matches('select.rl')){rd.lines[+e.target.dataset.k].pid=e.target.value;rReview()}
   if(e.target.id==='bmSel'){bm=+e.target.value;render()}
@@ -1523,7 +1575,7 @@ document.addEventListener('input',e=>{const id=e.target.id;
   if(e.target.classList.contains('rl')&&e.target.tagName==='INPUT')rd.lines[+e.target.dataset.k][e.target.dataset.f]=e.target.value;
   if(id==='rt'&&$('#rtx')){const r=num(e.target.value);$('#rtx').textContent=r>0?`So $1.00 = ${zg(r)}, $5.00 = ${zg(5*r)}`:''}
   if(id==='oa'){const a=num(e.target.value);$('#oz').textContent=a?zig(a):''}});
-render();joinCheck();mvCheck();syncStart();setTimeout(nsSend,4000);
+render();joinCheck();mvCheck();syncStart();setTimeout(()=>{pnCheck();if(S.nsOff&&S.ns&&realShop())nsClear().catch(()=>{});else nsSend()},4000);
 window.addEventListener('hashchange',joinCheck);
 try{if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')&&!/claude/.test(location.hostname))navigator.serviceWorker.register('sw.js');if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
 }
