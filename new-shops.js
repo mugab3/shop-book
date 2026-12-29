@@ -26,7 +26,7 @@ function wa(p){let n=String(p||'').replace(/[^0-9+]/g,'');if(!n)return'';if(n.st
 async function load(){
   $('#sum').textContent='Loading…';
   if(!key)key=await getKey().catch(()=>null);
-  if(!key){$('#sum').textContent='This page needs your private link. Open the link Claude gave you.';return}
+  if(!key){$('#sum').textContent='This page needs your private link. Open the link you were given.';return}
   SBSync.init(FB_CFG);
   const {recs}=await SBSync.pull(NS_SID);
   const out=[];for(const r of recs){if(r.k!=='ns')continue;try{out.push(await open1(r))}catch(e){}}
