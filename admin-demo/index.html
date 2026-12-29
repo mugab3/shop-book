@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Admin and tenders demo</title>
+<meta name="robots" content="noindex"><meta name="description" content="A working demo of a deadline calendar and tender register, with sample data.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..112,400..800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f3f3f3);--mute:light-dark(#5c5c5c,#adadad);--line:light-dark(#d4d4d4,#3a3a3a);--soft:light-dark(#f1f1f1,#1d1d1d);--red:#d90429;--rt:light-dark(#c00325,#ff6b7e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,Arial,sans-serif;overflow-x:clip}
+h1,h2,h3,p{margin:0}h1,h2,h3{font-stretch:112%;font-weight:800;line-height:1.1}
+h1{font-size:22px}h2{font-size:32px}h3{font-size:20px}
+.w{max-width:1240px;margin:auto;padding-inline:max(16px,3vw)}
+header{border-top:10px solid var(--ink);border-bottom:1px solid var(--line)}
+header .w{display:flex;flex-wrap:wrap;gap:6px 28px;align-items:center;padding-block:10px}
+nav{display:flex;gap:4px;margin-left:auto}
+button,input,select{font:inherit;color:inherit;min-height:44px;border-radius:0}
+button{cursor:pointer;border:1.5px solid var(--ink);background:none;padding:6px 16px;font-weight:600}
+button.go{background:var(--red);border-color:var(--red);color:#fff}
+button:disabled{opacity:.45;cursor:not-allowed}
+nav button{border-color:transparent}nav button[aria-current=page]{background:var(--ink);color:var(--bg)}
+:focus-visible{outline:3px solid var(--rt);outline-offset:2px}
+.note{color:var(--mute);font-size:14px}
+main{padding-block:0 48px}
+.today{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);min-height:560px}
+.next{background:var(--red);color:#fff;padding:32px max(16px,3vw);display:flex;flex-direction:column;justify-content:space-between;gap:24px}
+.next b{display:block;font-size:clamp(110px,17vw,230px);line-height:.82;font-weight:800;font-stretch:112%;letter-spacing:-.04em}
+.next h2{font-size:clamp(24px,3vw,36px)}
+.att{padding:32px max(16px,3vw)}
+.row{display:grid;grid-template-columns:92px minmax(0,1fr) auto;gap:4px 18px;align-items:center;padding:14px 0;border-top:1px solid var(--line)}
+.row strong{display:block}.n{font-size:30px;font-weight:800;line-height:1;font-stretch:112%}.n small{display:block;font-size:13px;font-weight:500;color:var(--mute);margin-top:4px;font-stretch:100%}
+.hot{color:var(--rt)}.done{opacity:.75}
+.page{padding-top:32px}.top{display:flex;flex-wrap:wrap;gap:12px;align-items:end;justify-content:space-between;margin-bottom:18px}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:36px;align-items:start}
+.t{width:100%;text-align:left;border:0;border-top:1px solid var(--line);padding:14px 12px;font-weight:400;display:grid;grid-template-columns:76px minmax(0,1fr);gap:16px;align-items:center}
+.t[aria-pressed=true]{background:var(--soft);box-shadow:inset 0 0 0 2px var(--ink)}
+.t strong{display:block}
+.det{background:var(--soft);padding:24px}
+.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:18px 0;padding:0;list-style:none;font-size:14px}
+.steps li{border-top:6px solid var(--line);padding-top:6px}.steps li.on{border-color:var(--red);font-weight:700}
+label.c{display:flex;gap:12px;align-items:center;min-height:44px;border-top:1px solid var(--line);cursor:pointer}
+label.c input{width:22px;height:22px;min-height:0;accent-color:var(--red);flex:none}
+.act{margin-top:18px;display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+form{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;align-items:end;background:var(--soft);padding:18px;margin-bottom:20px}
+form[hidden]{display:none}form label{font-size:14px;font-weight:600}form input,form select{width:100%;border:1.5px solid var(--ink);background:var(--bg);padding:6px 10px;font-size:16px;display:block;margin-top:4px}
+#toast{position:fixed;left:16px;bottom:16px;background:var(--ink);color:var(--bg);padding:10px 18px;display:flex;gap:16px;align-items:center;max-width:calc(100% - 32px)}
+#toast[hidden]{display:none}#toast button{border-color:currentColor;min-height:36px}
+@media(max-width:760px){.today,.split{grid-template-columns:minmax(0,1fr)}.today{min-height:0}.row{grid-template-columns:72px minmax(0,1fr)}.row>button{grid-column:2;justify-self:start}nav{margin-left:-12px;width:100%}nav button{padding-inline:12px}.det{padding:16px;order:-1}.steps{font-size:13px}}
+</style></head><body>
+<header><div class="w"><h1>Admin and tenders</h1><span class="note">Demo with sample data and dates. It sends no messages.</span>
+<nav aria-label="Views"><button data-v="today">Today</button><button data-v="deadlines">Deadlines</button><button data-v="tenders">Tenders</button></nav></div></header>
+<main id="m"></main><div id="toast" role="status" hidden></div>
+<script>{
+const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const day0=()=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth(),d.getDate())};
+const plus=n=>{const d=day0();d.setDate(d.getDate()+n);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
+const wd=n=>{const g=parse(plus(n)).getDay();return plus(n+(g==0?1:g==6?2:0))};
+const parse=s=>{const[a,b,c]=s.split('-');return new Date(a,b-1,c)};
+const left=s=>Math.round((parse(s)-day0())/864e5);
+const fmt=s=>parse(s).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'});
+const docs=['Tender form completed','Company registration papers','Tax clearance certificate','PRAZ registration proof','Priced schedule from management','Technical staff CVs'];
+const seed=()=>({view:'today',sel:1,adding:false,dl:[
+ {id:1,body:'NSSA',name:'Monthly contributions return',due:wd(2),done:false},
+ {id:2,body:'ZIMRA',name:'PAYE return',due:wd(8),done:false},
+ {id:3,body:'ZIMRA',name:'VAT return',due:wd(17),done:false},
+ {id:4,body:'PRAZ',name:'Supplier registration renewal',due:wd(33),done:false},
+ {id:5,body:'Company registry',name:'Annual return',due:wd(58),done:false},
+ {id:6,body:'Local authority',name:'Hardware shop licence renewal',due:plus(-4),done:true}],
+ td:[
+ {id:1,name:'Classroom block construction',buyer:'District council',due:wd(5),st:0,ck:[1,1,1,1,0,0]},
+ {id:2,name:'Gravel road repairs, 12 km',buyer:'Roads department',due:wd(9),st:1,ck:[1,1,1,1,1,1]},
+ {id:3,name:'Excavator and tipper hire',buyer:'Mining company',due:wd(16),st:0,ck:[1,1,0,0,0,0]},
+ {id:4,name:'Supply of cement and roofing sheets',buyer:'Provincial hospital',due:wd(24),st:0,ck:[0,0,0,0,0,0]},
+ {id:5,name:'Borehole site clearing',buyer:'Water authority',due:plus(-6),st:3,ck:[1,1,1,1,1,1]}]});
+const steps=['Preparing','With management','Approved','Submitted'];
+let S=seed(),undo=null,timer;
+const n=d=>{const l=left(d);return `<span class="n ${l<=7?'hot':''}">${Math.abs(l)}<small>${l<0?(l==-1?'day ago':'days ago'):l==1?'day left':'days left'}</small></span>`};
+const miss=t=>t.ck.filter(x=>!x).length;
+const why=t=>t.st==0?(miss(t)?`${miss(t)} document${miss(t)>1?'s':''} still missing`:'Ready to send to management'):['','Waiting for management to approve','Approved, ready to submit','Submitted'][t.st];
+function items(){return [
+ ...S.dl.filter(d=>!d.done&&left(d.due)<=14).map(d=>({due:d.due,t:`${d.body}: ${d.name}`,s:`Due ${fmt(d.due)}`,b:`<button data-file="${d.id}">Mark as filed</button>`})),
+ ...S.td.filter(t=>t.st<3&&left(t.due)<=14).map(t=>({due:t.due,t:`Tender: ${t.name}`,s:`${why(t)}. Closes ${fmt(t.due)}`,b:`<button data-open="${t.id}">Open</button>`}))].sort((a,b)=>a.due<b.due?-1:1)}
+const V={
+today(){const a=items(),f=a[0];return `<div class="today"><section class="next">${f?`<div><b>${Math.abs(left(f.due))}</b><p>${left(f.due)<0?'days overdue':left(f.due)==1?'day to the next deadline':'days to the next deadline'}</p></div><div><h2>${esc(f.t)}</h2><p>${esc(f.s)}</p></div>`:`<div><b>0</b><p>urgent items</p></div><h2>Nothing is due in the next 14 days</h2>`}</section>
+<section class="att"><h2>Needs attention</h2><p class="note" style="margin:6px 0 16px">Everything due in the next 14 days, soonest first</p>${a.map(x=>`<div class="row">${n(x.due)}<div><strong>${esc(x.t)}</strong><span class="note">${esc(x.s)}</span></div>${x.b}</div>`).join('')}</section></div>`},
+deadlines(){return `<div class="w page"><div class="top"><div><h2>Deadlines</h2><p class="note">Sample dates. Real ones would be confirmed with the company\'s accountant.</p></div></div>${[...S.dl].sort((a,b)=>a.done-b.done||(a.due<b.due?-1:1)).map(d=>`<div class="row ${d.done?'done':''}">${d.done?'<span class="n">✓<small>filed</small></span>':n(d.due)}<div><strong>${esc(d.body)}: ${esc(d.name)}</strong><span class="note">Due ${fmt(d.due)}${d.done?'':'. Reminders planned 14 days, 7 days and 1 day before'}</span></div>${d.done?`<button data-unfile="${d.id}">Reopen</button>`:`<button data-file="${d.id}">Mark as filed</button>`}</div>`).join('')}</div>`},
+tenders(){const t=S.td.find(x=>x.id==S.sel)||S.td[0],m=miss(t);return `<div class="w page"><div class="top"><div><h2>Tender register</h2><p class="note">Management approves every bid before it goes out.</p></div><button data-add aria-expanded="${S.adding}">${S.adding?'Close':'Add a tender'}</button></div>
+<form id="f" ${S.adding?'':'hidden'}><label>Tender<input id="f-name" required maxlength="80"></label><label>Buyer<input id="f-buyer" required maxlength="60"></label><label>Closing date<input id="f-due" type="date" required min="${plus(0)}"></label><button class="go">Save tender</button></form>
+<div class="split"><div>${[...S.td].sort((a,b)=>(a.st==3)-(b.st==3)||(a.due<b.due?-1:1)).map(x=>`<button class="t ${x.st==3?'done':''}" data-sel="${x.id}" aria-pressed="${x.id==t.id}">${x.st==3?'<span class="n">✓<small>sent</small></span>':n(x.due)}<span><strong>${esc(x.name)}</strong><span class="note">${esc(x.buyer)}. ${why(x)}</span></span></button>`).join('')}</div>
+<section class="det" aria-label="Selected tender"><h3>${esc(t.name)}</h3><p class="note">${esc(t.buyer)}. ${t.st==3?'Closed':'Closes'} ${fmt(t.due)}</p><ol class="steps">${steps.map((s,i)=>`<li class="${i<=t.st?'on':''}">${s}</li>`).join('')}</ol>
+${docs.map((d,i)=>`<label class="c"><input type="checkbox" id="ck${i}" data-ck="${i}" ${t.ck[i]?'checked':''} ${t.st?'disabled':''}>${d}</label>`).join('')}
+<div class="act">${t.st==3?'<strong>Submitted. The record is kept for follow-up.</strong>':`<button class="go" data-step ${t.st==0&&m?'disabled':''}>${['Send to management','Approve bid (management)','Record as submitted'][t.st]}</button><span class="note">${t.st==0&&m?why(t):''}</span>${t.st?'<button data-back>Send back</button>':''}`}</div></section></div></div>`}};
+function draw(focus){$('#m').innerHTML=V[S.view]();document.querySelectorAll('nav button').forEach(b=>b.dataset.v==S.view?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));if(focus)$(focus)?.focus()}
+function say(t,back){undo=back;$('#toast').innerHTML=`<span>${esc(t)}</span>${back?'<button data-undo>Undo</button>':''}`;$('#toast').hidden=false;clearTimeout(timer);timer=setTimeout(()=>$('#toast').hidden=true,5000)}
+const copy=()=>JSON.stringify(S);
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset,was=copy(),t=S.td.find(x=>x.id==S.sel);
+ if(d.v){S.view=d.v;draw()}
+ else if(d.file){const x=S.dl.find(x=>x.id==d.file);x.done=true;draw();say(`${x.body} ${x.name} marked as filed`,was)}
+ else if(d.unfile){S.dl.find(x=>x.id==d.unfile).done=false;draw()}
+ else if(d.open){S.view='tenders';S.sel=+d.open;draw();scrollTo(0,0)}
+ else if(d.sel){S.sel=+d.sel;draw(`[data-sel="${d.sel}"]`);if(innerWidth<=760)$('.det').scrollIntoView()}
+ else if('add'in d){S.adding=!S.adding;draw(S.adding?'#f-name':'[data-add]')}
+ else if('step'in d){t.st++;draw('[data-step]');say(['','Sent to management for approval','Bid approved','Submission recorded'][t.st],was)}
+ else if('back'in d){t.st=0;draw();say('Sent back for changes',was)}
+ else if('undo'in d&&undo){S=JSON.parse(undo);undo=null;$('#toast').hidden=true;draw()}});
+document.addEventListener('change',e=>{const i=e.target.dataset.ck;if(i!=null){S.td.find(x=>x.id==S.sel).ck[i]=+e.target.checked;draw('#ck'+i)}});
+document.addEventListener('submit',e=>{e.preventDefault();const name=$('#f-name').value.trim(),buyer=$('#f-buyer').value.trim(),due=$('#f-due').value;if(!name||!buyer||!due)return;const id=Math.max(...S.td.map(x=>x.id))+1;S.td.push({id,name,buyer,due,st:0,ck:docs.map(()=>0)});S.sel=id;S.adding=false;draw(`[data-sel="${id}"]`);say('Tender added',null)});
+draw();
+}</script></body></html>
