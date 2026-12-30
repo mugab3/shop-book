@@ -1,5 +1,5 @@
-const C='shopbook-v20';
-const CORE=['./','./index.html','./app.js','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
+const C='shopbook-v21';
+const CORE=['./','./index.html','./app.js','./privacy.html','./fonts/figtree-400.woff2','./fonts/figtree-600.woff2','./fonts/figtree-800.woff2','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim()))});
 self.addEventListener('fetch',e=>{
@@ -15,7 +15,5 @@ self.addEventListener('fetch',e=>{
   if(u.origin===location.origin){
     // network first for the page so updates arrive, cache as fallback when offline
     e.respondWith(fetch(r).then(res=>{const cp=res.clone();caches.open(C).then(c=>c.put(r,cp));return res}).catch(()=>caches.match(r,{ignoreSearch:true}).then(m=>m||caches.match('./index.html'))));
-  }else if(/fonts\.(googleapis|gstatic)\.com$/.test(u.hostname)){
-    e.respondWith(caches.match(r).then(m=>m||fetch(r).then(res=>{const cp=res.clone();caches.open(C).then(c=>c.put(r,cp));return res})));
   }
 });

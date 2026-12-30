@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' blob: data: https://*.googleapis.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' blob: data: https://*.googleapis.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Shop book</title>
-<meta name="claude:search" content="A phone-sized sales and stock book for a small shop. You tap items to sell, take payment in US dollars, ZiG, EcoCash, InnBucks or on credit, keep track of stock including damaged or lost items, check payment messages against sales, track who owes money or left change, record shop costs, back up data, see daily, weekly and monthly reports, and set up a new shop in a few steps with ready-made item lists, with a free trial and unlock codes. Record stock you buy with transport and tax costs, see profit per item and per period, and send invoices and quotes. Read supplier invoices and customer order lists from a photo or pasted text, with suggestions for misspelt items. Change tax rates and the exchange rate, pay staff wages, see monthly profit and tax, and lock profit and settings behind a manager PIN so workers only sell and count stock. Bold white screens with blue, red, amber and green markers, like a simple point of sale or till app.">
+<meta name="description" content="A phone-sized sales and stock book for a small shop. You tap items to sell, take payment in US dollars, ZiG, EcoCash, InnBucks or on credit, keep track of stock including damaged or lost items, check payment messages against sales, track who owes money or left change, record shop costs, back up data, see daily, weekly and monthly reports, and set up a new shop in a few steps with ready-made item lists, with a free trial and unlock codes. Record stock you buy with transport and tax costs, see profit per item and per period, and send invoices and quotes. Read supplier invoices and customer order lists from a photo or pasted text, with suggestions for misspelt items. Change tax rates and the exchange rate, pay staff wages, see monthly profit and tax, and lock profit and settings behind a manager PIN so workers only sell and count stock. Bold white screens with blue, red, amber and green markers, like a simple point of sale or till app.">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0a5cff">
 <link rel="icon" href="icon-192.png">
@@ -15,9 +15,10 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Shop book">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
+@font-face{font-family:Figtree;font-weight:400;font-display:swap;src:url(fonts/figtree-400.woff2) format("woff2")}
+@font-face{font-family:Figtree;font-weight:600;font-display:swap;src:url(fonts/figtree-600.woff2) format("woff2")}
+@font-face{font-family:Figtree;font-weight:800;font-display:swap;src:url(fonts/figtree-800.woff2) format("woff2")}
 :root{color-scheme:light dark;--bg:light-dark(#fff,#0e1116);--ink:light-dark(#101318,#f1f3f6);--mut:light-dark(#5b6470,#9aa3ae);--line:light-dark(#e3e6ea,#262c35);--card:light-dark(#f4f6f8,#171c24);--blue:#0a5cff;--red:#e6261f;--amb:#ffb400;--grn:#00a05a}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
