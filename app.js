@@ -693,7 +693,7 @@ function needMgr(fn,p){p=p||'money';if(can(p))return fn();after=fn;needP=p;
   <div class="btns"><button data-a="close">Back</button><button class="pri" data-a="mgrIn">Unlock</button></div>`)}
 const REQ={scanLink:'money',scanNew:'money',scanLinkTo:'money',buy:'money',bulk:'money',delP:'money',delP2:'money',rate:'money',delExp:'money',books:'money',scanBuy:'money',period:'money',
   voidAsk:'cancel',voidSale:'cancel',count:'stock',loss:'stock',recv:'stock',addExp:'costs',saveExp:'costs',
-  settings:'owner',share:'owner',shareOn:'owner',resetup:'owner',wipe:'owner',wipe2:'owner',cloudDel:'owner',cloudDel2:'owner',pnOff:'owner',restore:'owner',staff:'owner',taxSet:'owner',stEdit:'owner',stPay:'owner',pinSet:'owner',pinOff:'owner'};
+  settings:'owner',share:'owner',shareOn:'owner',linkAsk:'owner',linkGo:'owner',resetup:'owner',wipe:'owner',wipe2:'owner',cloudDel:'owner',cloudDel2:'owner',pnOff:'owner',restore:'owner',staff:'owner',taxSet:'owner',stEdit:'owner',stPay:'owner',pinSet:'owner',pinOff:'owner'};
 function staffSheet(){
   const [a,b]=monthRange(0);
   sheet(`<h2>Staff${bigPlan()?', permissions':''} and wages</h2>
@@ -1163,6 +1163,7 @@ function shareSheet(){
   <pre>${esc(shopLink())}</pre>
   <div class="btns"><a class="wa" href="https://wa.me/?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener">Send link on WhatsApp</a><button data-a="copyLink">Copy link</button></div>
   <div class="note">Only send this link to your own staff. Anyone with it can open your shop's records.</div>
+  <p class="mut">Someone has the link who should not? A worker left, or a phone got lost?</p><div class="btns" style="margin-top:0"><button data-a="linkAsk">Change the link</button></div>
   <p class="mut" id="sst">This phone: <b>${esc(S.sync.name||'Phone '+S.sync.tag)}</b> · ${syncErr?'<span class="low">Waiting for internet</span>':S.sync.last?'up to date '+dt(S.sync.last):'saving…'}</p>
   <div class="btns"><button data-a="close">Close</button></div>`);
 }
@@ -1182,6 +1183,30 @@ function joinCheck(){
   }).catch(e=>{$('#jmsg').textContent='No internet. Connect to the internet and open the link again.'});
 }
 let joinSid='';
+const newSid=()=>Array.from(crypto.getRandomValues(new Uint8Array(20)),b=>AL[b%AL.length]).join('');
+// A new link means a new online copy. The old one is closed and emptied, so every other phone has to join again.
+async function changeLink(){
+  if(navigator.onLine===false)throw new Error('offline');
+  await fbLoad();
+  clearTimeout(syncT);syncErr='';await inTime(syncOut());if(syncErr)throw new Error(syncErr);
+  const {sid,dev}=S.sync,next=newSid();
+  SBSync.stop();
+  try{
+    const {recs,max}=await inTime(SBSync.pull(sid));
+    if(recs.some(r=>r.k==='end'))throw new Error('ended');
+    mergeIn(recs.filter(r=>r.d&&r.dev!==dev));
+    const keep=recs.filter(r=>r.d&&r.k!=='dv').map(r=>({k:r.k,id:r.id,d:r.d}));
+    keep.push({k:'dv',id:dev,d:JSON.stringify({tag:S.sync.tag,name:S.sync.name||'',t:S.sync.t||Date.now()})});
+    await inTime(SBSync.push(next,dev,keep));
+    await inTime(SBSync.push(sid,dev,[{k:'end',id:'shop',d:JSON.stringify({t:Date.now(),why:'link'})}]));
+    S.sync.sid=next;S.sync.since=max;S.oldSids=[...(S.oldSids||[]),sid];save();render();
+  }finally{syncStart()}
+  emptyOld();
+}
+// Empties closed copies. One that fails (no internet) is tried again the next time the app opens.
+function emptyOld(){for(const sid of S.oldSids||[])blankOnline(sid).then(()=>{S.oldSids=(S.oldSids||[]).filter(x=>x!==sid);save()}).catch(()=>{})}
+// What this phone holds, so sales made without internet are not lost when it joins again with the new link.
+function localRecs(){const out=[];for(const k of ['p','s','m','e','b','q','x','pe'])for(const r of S[KINDS[k]]||[]){const id=k==='m'?r.mid:r.id;if(id)out.push({k,id,d:recOut(k,r)})}return out}
 /* ---------- moving the shop from Safari to the home screen icon ----------
    On iPhone, the home screen icon keeps its own separate storage, so a shop made in Safari
    would start empty there. Safari puts a copy online under a short code; the home screen
@@ -1328,13 +1353,17 @@ async function cloudErase(){
     SBSync.stop();S.sync=null;SH={};SPN={};saveSP();try{localStorage.removeItem('shopbook.h')}catch(e){}
   }
   S.cloudOff=true;
+  for(const old of S.oldSids||[])await blankOnline(old);delete S.oldSids;
   if(S.mv&&S.mv.code){clearTimeout(mvT);await blankOnline(mvSid(S.mv.code));if(!S.mv.done)delete S.mv}
   await inTime(SBSync.push(NS_SID,'ns',[{k:'ns',id:S.code,d:''}]));
   S.nsOff=true;delete S.ns;S.pn=S.pn||Date.now();save();render();
 }
-function syncEnded(){
+function syncEnded(rec){
   if(!shared())return;
+  let why='';try{why=JSON.parse(rec.d).why}catch(e){}
+  if(why==='link')S.relink={code:S.code,tag:S.sync.tag};
   clearTimeout(syncT);SBSync.stop();S.sync=null;SH={};SPN={};saveSP();S.nsOff=true;S.pn=S.pn||Date.now();try{localStorage.removeItem('shopbook.h')}catch(e){}save();render();
+  if(why==='link')return sheet(`<h2>The shop's link has changed</h2><p>Ask the owner for the new link, then open it on this phone and tap Join. The records on this phone are kept.</p><div class="btns"><button class="pri" data-a="close">OK</button></div>`);
   sheet(`<h2>Sharing has stopped</h2><p>The owner deleted this shop's online copy. This phone keeps the records it already has, but it no longer shares with the other phones.</p><div class="btns"><button class="pri" data-a="close">OK</button></div>`);
 }
 
@@ -1484,7 +1513,7 @@ const A={
       ()=>{if(b){b.disabled=false;b.textContent='Yes, delete it'}msg('This did not finish. Connect to the internet and try again.')})},
   pnOk:()=>{S.pn=Date.now();save();close();nsSend()},
   pnOff:()=>{S.pn=Date.now();S.nsOff=true;save();if(S.ns)nsClear();close()},
-  wipe2:()=>{const k=S;S={v:2,shop:k.shop,rate:k.rate,phone:k.phone,biz:k.biz,tax:k.tax,staff:k.staff,mgr:k.mgr,alias:k.alias,rateLog:k.rateLog,sync:k.sync,pn:k.pn,ns:k.ns,nsOff:k.nsOff,mv:k.mv,setup:true,sample:false,code:k.code,unlocks:k.unlocks,paidUntil:k.paidUntil,trialStart:k.trialStart,seq:k.seq,products:[],sales:[],moves:[],sms:[],people:[],exp:[],buys:[],quotes:[]};fix();cart={};X={};save();close();tab='stock';render()}
+  wipe2:()=>{const k=S;S={v:2,shop:k.shop,rate:k.rate,phone:k.phone,biz:k.biz,tax:k.tax,staff:k.staff,mgr:k.mgr,alias:k.alias,rateLog:k.rateLog,sync:k.sync,oldSids:k.oldSids,pn:k.pn,ns:k.ns,nsOff:k.nsOff,mv:k.mv,setup:true,sample:false,code:k.code,unlocks:k.unlocks,paidUntil:k.paidUntil,trialStart:k.trialStart,seq:k.seq,products:[],sales:[],moves:[],sms:[],people:[],exp:[],buys:[],quotes:[]};fix();cart={};X={};save();close();tab='stock';render()}
 };
 Object.assign(A,{
   mgrIn:()=>{const v=$('#mp').value||'';let r='';const w=pinWait();if(w)return msg(waitTxt(w));
@@ -1537,6 +1566,10 @@ Object.assign(A,{
     evenUp();S.sync={sid,dev:uid()+uid(),tag:'A',name:'Phone A',t:Date.now(),since:0};SH={};save();
     const bt=document.querySelector('[data-a=shareOn]');if(bt){bt.disabled=true;bt.textContent='Getting ready…'}
     fbLoad().then(()=>Promise.race([syncOut(),new Promise((_,no)=>setTimeout(()=>no(new Error('slow')),25000))])).then(()=>{syncStart();shareSheet()}).catch(()=>{S.sync=null;SH={};save();if(bt){bt.disabled=false;bt.textContent='Start sharing'}msg('Could not connect. Check the internet and try again.')})},
+  linkAsk:()=>sheet(`<h2>Change the link?</h2><p>The old link stops working, and <b>every other phone stops sharing</b>. Then you send the new link to the phones you want to keep.</p><p class="mut">Nothing is deleted from your shop. If you can, first check that your workers' phones have internet, so their latest sales are in. Anything already seen or copied by someone else cannot be taken back.</p><p class="low" id="err"></p><div class="btns"><button data-a="share">Back</button><button class="pri" data-a="linkGo">Change the link</button></div>`),
+  linkGo:()=>{const b=document.querySelector('[data-a=linkGo]');if(b){b.disabled=true;b.textContent='Changing…'}
+    changeLink().then(()=>{shareSheet();$('#sheet .pn').insertAdjacentHTML('afterbegin','<p><span class="tag t-ok">Link changed</span> Now send the new link to your workers.</p>')},
+      ()=>{if(b){b.disabled=false;b.textContent='Change the link'}msg('The link was not changed. Check the internet and try again.')})},
   copyLink:(i,b)=>{try{navigator.clipboard.writeText(shopLink()).then(()=>{if(b)b.textContent='Copied'},()=>{})}catch(e){}},
   joinGo:()=>{const sid=joinSid;$('#jb').innerHTML='<button disabled>Joining…</button>';
     SBSync.pull(sid).then(({recs,max})=>{
@@ -1546,12 +1579,21 @@ Object.assign(A,{
       const paid=(cfg.paidUntil||0)>=Math.max((cfg.trialStart||0)+TRIAL*DAY,cfg.paidUntil||0)&&cfg.unlocks>0,pl=paid?(cfg.plan||'S'):'B';
       if(dv.length>=LIMIT[pl]){$('#jmsg').innerHTML=`<span class="low">This shop already has ${dv.length} phone${dv.length>1?'s':''}, the most its ${PLANS[pl].name} plan allows. The owner can move up to a bigger plan.</span>`;$('#jb').innerHTML='<button data-a="close">OK</button>';return}
       const tags=new Set(dv.map(r=>{try{return JSON.parse(r.d).tag}catch(e){return ''}}));let tag='A';for(const ch of AL)if(!tags.has(ch)){tag=ch;break}
+      const back=S.relink&&cfg.code===S.relink.code?{recs:localRecs(),seq:S.seq,tag:S.relink.tag}:null;
+      if(back&&back.tag&&!tags.has(back.tag))tag=back.tag;
       S={v:2,products:[],sales:[],moves:[],sms:[],people:[],exp:[],buys:[],quotes:[],staff:[],setup:true,sample:false,seq:{r:0,i:0,q:0}};
       S.sync={sid,dev:uid()+uid(),tag,name:'Phone '+tag,t:Date.now(),since:max};SH={};
-      mergeIn(recs.filter(r=>r.k!=='g'));fix();S.sync.since=max;save();role='';try{sessionStorage.removeItem('sb.role')}catch(e){}
+      mergeIn(recs.filter(r=>r.k!=='g'));fix();S.sync.since=max;
+      if(back){
+        const there=new Set(recs.map(r=>r.k==='g'?r.id:r.k+'_'+r.id));
+        const extra=back.recs.filter(r=>!there.has(r.k+'_'+r.id));
+        if(extra.length){mergeIn(extra);for(const r of extra)delete SH[r.k+'_'+r.id]}
+        S.seq=back.seq||S.seq;
+      }
+      save();role='';try{sessionStorage.removeItem('sb.role')}catch(e){}
       syncOut();syncStart();tab='sell';close();render();
       sheet(`<p><span class="tag t-ok">Joined</span></p><h2>${esc(S.shop)}</h2><p>This phone is now <b>${esc(S.sync.name)}</b> in ${esc(S.shop)}. Sales made here show on the other phones, and theirs show here.</p><div class="btns"><button class="pri" data-a="close">Start</button></div>`);
-    }).catch(()=>{$('#jmsg').textContent='Could not join. Check the internet and try again.';$('#jb').innerHTML='<button data-a="close">OK</button>'})},
+    }).catch(e=>{$('#jmsg').textContent=e&&e.message==='ended'?'This link no longer works. Ask the owner for the new one.':'Could not join. Check the internet and try again.';$('#jb').innerHTML='<button data-a="close">OK</button>'})},
 });
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const n=b.dataset.a,f=A[n];if(!f)return;if(b.tagName!=='A')e.preventDefault();
   const rq=REQ[n];if(rq&&!can(rq)&&!(n==='period'&&b.dataset.i==='1'))return needMgr(()=>f(b.dataset.i||'',null),rq);f(b.dataset.i||'',b)});
@@ -1577,7 +1619,7 @@ document.addEventListener('input',e=>{const id=e.target.id;
   if(e.target.classList.contains('rl')&&e.target.tagName==='INPUT')rd.lines[+e.target.dataset.k][e.target.dataset.f]=e.target.value;
   if(id==='rt'&&$('#rtx')){const r=num(e.target.value);$('#rtx').textContent=r>0?`So $1.00 = ${zg(r)}, $5.00 = ${zg(5*r)}`:''}
   if(id==='oa'){const a=num(e.target.value);$('#oz').textContent=a?zig(a):''}});
-render();joinCheck();mvCheck();syncStart();setTimeout(()=>{pnCheck();if(S.nsOff&&S.ns&&realShop())nsClear().catch(()=>{});else nsSend()},4000);
+render();joinCheck();mvCheck();syncStart();setTimeout(()=>{emptyOld();pnCheck();if(S.nsOff&&S.ns&&realShop())nsClear().catch(()=>{});else nsSend()},4000);
 window.addEventListener('hashchange',joinCheck);
 try{if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')&&!/claude/.test(location.hostname))navigator.serviceWorker.register('sw.js');if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
 }
