@@ -4,6 +4,8 @@ const FB_CFG={apiKey:'AIzaSyDRNEk_zRe_0xckGN6zW1SYKC0P3FEP8M0',authDomain:'shop-
 const NS_SID='shopbook-new-shops-list-01',PUB={x:'YK_7UoQg3YL2RFYJHs3Ydz3boAbLraqF1XbRkWAd9rU',y:'BkLPm1Lggp5smp16GsLYWtup7uZs0lZGyG8Idn7F-34'};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// Anyone can send a record to this list, so nothing in it is trusted: text is escaped, counts are made numbers.
+const num=v=>Number(v)||0;
 const ub=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const day=t=>t?new Date(t).toLocaleDateString([], {day:'numeric',month:'short',year:'numeric'}):'?';
 const ago=t=>{const d=Math.floor((Date.now()-t)/864e5);return d<=0?'today':d===1?'yesterday':d+' days ago'};
@@ -37,7 +39,7 @@ async function load(){
     (Date.now()-(x.started||0)<7*864e5?'<span class="tag">New</span>':'')+(x.paid?'<span class="tag paid">Paying</span>':'')+
     '<div>'+(x.phone?esc(x.phone)+(w?' · <a href="'+w+'" target="_blank" rel="noopener">WhatsApp</a> · <a href="tel:'+esc(x.phone)+'">Call</a>':''):'<span class="mut">No phone given</span>')+'</div>'+
     '<div class="mut">Started '+day(x.started)+' · last opened '+ago(x.seen)+'</div>'+
-    '<div class="mut">'+x.items+' items · '+x.sales+' sales · '+(x.paid?(PL[x.plan]||x.plan)+' plan, paid to '+day(x.paidUntil):'free trial')+' · '+(x.iphone?'iPhone':'Android')+(x.phones>1?' · '+x.phones+' phones':'')+'</div>'+
+    '<div class="mut">'+num(x.items)+' items · '+num(x.sales)+' sales · '+(x.paid?esc(PL[x.plan]||x.plan)+' plan, paid to '+day(x.paidUntil):'free trial')+' · '+(x.iphone?'iPhone':'Android')+(num(x.phones)>1?' · '+num(x.phones)+' phones':'')+'</div>'+
     '<div class="mut">Shop code '+esc(x.code)+'</div></div>'}).join('')||'<p class="mut">No shops yet.</p>';
 }
 $('#again').addEventListener('click',()=>load().catch(()=>{$('#sum').textContent='No internet. Try again.'}));
